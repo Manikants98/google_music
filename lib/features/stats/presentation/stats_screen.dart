@@ -54,7 +54,7 @@ class StatsScreen extends StatelessWidget {
         backgroundColor: colorScheme.surface,
         elevation: 0,
         title: Text(
-          'Stats',
+          'Your Activity',
           style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w800,
           ),
@@ -216,7 +216,8 @@ class StatsScreen extends StatelessWidget {
                     child: SizedBox(
                       width: 72,
                       height: 72,
-                      child: favArtist.thumbnailUrl != null &&
+                      child:
+                          favArtist.thumbnailUrl != null &&
                               favArtist.thumbnailUrl!.isNotEmpty
                           ? Image.network(
                               favArtist.thumbnailUrl!,
@@ -282,8 +283,11 @@ class StatsScreen extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
-                                  Icon(Icons.play_arrow_rounded,
-                                      size: 14, color: accent),
+                                  Icon(
+                                    Icons.play_arrow_rounded,
+                                    size: 14,
+                                    color: accent,
+                                  ),
                                   const SizedBox(width: 2),
                                   Text(
                                     '${favArtist.playCount} times',
@@ -359,17 +363,15 @@ class StatsScreen extends StatelessWidget {
               outerRadius: 12,
               innerRadius: 4,
               gap: 2,
-              haptic: M3EHapticFeedback.light,
               itemCount: topSongs.length,
-              onTap: (int index) {
-                M3ESongTile.handleTap(context, topSongs[index], queue: topSongs);
-              },
               itemBuilder: (BuildContext context, int index) {
                 final song = topSongs[index];
                 final plays = tracker.getPlayCount(song.id);
                 return Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: <Widget>[
                       // Rank number
@@ -425,7 +427,9 @@ class StatsScreen extends StatelessWidget {
                       if (plays > 0)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: accent.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
@@ -473,8 +477,10 @@ class StatsScreen extends StatelessWidget {
               itemBuilder: (BuildContext context, int index) {
                 final artist = topArtists[index];
                 return Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: <Widget>[
                       // Rank number
@@ -532,7 +538,9 @@ class StatsScreen extends StatelessWidget {
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: colorScheme.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(6),
@@ -583,8 +591,10 @@ class StatsScreen extends StatelessWidget {
                   final capitalized =
                       entry.key[0].toUpperCase() + entry.key.substring(1);
                   return Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
