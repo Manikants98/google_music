@@ -203,10 +203,10 @@ class _SearchScreenState extends State<SearchScreen> {
     final accent = context.select<MusicPlayerController, Color>(
       (c) => c.dynamicAccentColor,
     );
-    final recentSearches =
-        context.select<MusicPlayerController, List<SongModel>>(
-      (c) => c.recentSearches,
-    );
+    final recentSearches = context
+        .select<MusicPlayerController, List<SongModel>>(
+          (c) => c.recentSearches,
+        );
     final isDesktop = MediaQuery.sizeOf(context).width > 850;
     final hPad = isDesktop ? 24.0 : 12.0;
 
@@ -279,7 +279,9 @@ class _SearchScreenState extends State<SearchScreen> {
                         child: Icon(
                           Icons.music_note_rounded,
                           size: 20,
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
                       ),
                     const SizedBox(width: 4),
@@ -351,27 +353,27 @@ class _SearchScreenState extends State<SearchScreen> {
                       type: _selectedTab == SearchTab.playlists
                           ? SearchSkeletonType.playlists
                           : _selectedTab == SearchTab.songs
-                              ? SearchSkeletonType.songs
-                              : SearchSkeletonType.all,
+                          ? SearchSkeletonType.songs
+                          : SearchSkeletonType.all,
                     )
                   : _hasSearched
-                      ? _buildSearchResults(
-                          context,
-                          theme,
-                          colorScheme,
-                          accent,
-                          hPad,
-                          isDesktop,
-                        )
-                      : _buildDefaultDiscovery(
-                          context,
-                          theme,
-                          colorScheme,
-                          accent,
-                          recentSearches,
-                          hPad,
-                          isDesktop,
-                        ),
+                  ? _buildSearchResults(
+                      context,
+                      theme,
+                      colorScheme,
+                      accent,
+                      hPad,
+                      isDesktop,
+                    )
+                  : _buildDefaultDiscovery(
+                      context,
+                      theme,
+                      colorScheme,
+                      accent,
+                      recentSearches,
+                      hPad,
+                      isDesktop,
+                    ),
             ),
           ],
         ),
@@ -423,7 +425,13 @@ class _SearchScreenState extends State<SearchScreen> {
         return _buildSongsList(context, colorScheme, hPad);
 
       case SearchTab.playlists:
-        return _buildPlaylistsGrid(context, theme, colorScheme, hPad, isDesktop);
+        return _buildPlaylistsGrid(
+          context,
+          theme,
+          colorScheme,
+          hPad,
+          isDesktop,
+        );
 
       case SearchTab.all:
         return ListView(
@@ -470,9 +478,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 itemCount: _searchResults.length.clamp(0, 5),
                 onTap: (int index) => _onSongTapped(_searchResults[index]),
                 itemBuilder: (BuildContext context, int index) {
-                  return M3ESongTile(
-                    song: _searchResults[index],
-                  );
+                  return M3ESongTile(song: _searchResults[index]);
                 },
               ),
               const SizedBox(height: 24),
@@ -551,9 +557,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 itemCount: _searchResults.length - 5,
                 onTap: (int index) => _onSongTapped(_searchResults[index + 5]),
                 itemBuilder: (BuildContext context, int index) {
-                  return M3ESongTile(
-                    song: _searchResults[index + 5],
-                  );
+                  return M3ESongTile(song: _searchResults[index + 5]);
                 },
               ),
             ],
@@ -588,9 +592,7 @@ class _SearchScreenState extends State<SearchScreen> {
           itemCount: _searchResults.length,
           onTap: (int index) => _onSongTapped(_searchResults[index]),
           itemBuilder: (BuildContext context, int index) {
-            return M3ESongTile(
-              song: _searchResults[index],
-            );
+            return M3ESongTile(song: _searchResults[index]);
           },
         ),
       ],
@@ -656,7 +658,8 @@ class _SearchScreenState extends State<SearchScreen> {
               aspectRatio: 1.0,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: playlist.thumbnailUrl != null &&
+                child:
+                    playlist.thumbnailUrl != null &&
                         playlist.thumbnailUrl!.isNotEmpty
                     ? Image.network(
                         playlist.thumbnailUrl!,
@@ -723,13 +726,12 @@ class _SearchScreenState extends State<SearchScreen> {
     return CustomScrollView(
       slivers: <Widget>[
         // Top spacing from search bar to first section
-        const SliverToBoxAdapter(child: SizedBox(height: 14)),
 
         // Recent Searches Section
         if (recentSearches.isNotEmpty) ...<Widget>[
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 10),
+              padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 12),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
@@ -745,7 +747,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       controller.clearRecentSearches();
                     },
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
                       child: Text(
                         'Clear all',
                         style: TextStyle(
@@ -787,13 +792,12 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
 
         // Browse By Language Section
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 10),
+            padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 12),
             child: Text(
               'Browse by language',
               style: theme.textTheme.titleMedium?.copyWith(
@@ -811,10 +815,7 @@ class _SearchScreenState extends State<SearchScreen> {
               crossAxisSpacing: 8,
               childAspectRatio: isDesktop ? 2.5 : 2,
             ),
-            delegate: SliverChildBuilderDelegate((
-              context,
-              index,
-            ) {
+            delegate: SliverChildBuilderDelegate((context, index) {
               final item = _languages[index];
               return InkWell(
                 onTap: () {
@@ -863,11 +864,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           ],
                         ),
                       ),
-                      Icon(
-                        item.icon,
-                        color: Colors.white,
-                        size: 26,
-                      ),
+                      Icon(item.icon, color: Colors.white, size: 26),
                     ],
                   ),
                 ),

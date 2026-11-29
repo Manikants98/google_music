@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/audio/audio_quality.dart';
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/offline/download_notification_service.dart';
 import '../../../core/update/app_update_service.dart';
@@ -306,7 +307,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingsItem(
                 icon: Icons.graphic_eq_rounded,
                 title: 'Audio Quality',
-                subtitle: 'High Fidelity (256 kbps AAC)',
+                subtitle: controller.audioQuality.label,
+                onTap: () => _showAudioQualityModal(context, controller),
                 trailing: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -317,7 +319,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    'HIGH',
+                    controller.audioQuality.badge,
                     style: TextStyle(
                       color: accent,
                       fontWeight: FontWeight.w800,
@@ -859,6 +861,238 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: selected ? accent : colorScheme.onSurface,
                     ),
                   ),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (selected)
+              Icon(Icons.check_circle_rounded, color: accent, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Displays interactive modal bottom sheet to select audio streaming quality preference.
+  void _showAudioQualityModal(BuildContext context, MusicPlayerController controller) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final accent = controller.dynamicAccentColor;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colorScheme.surfaceContainerHighest,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (modalContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    'Streaming Audio Quality',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    'Select streaming bitrate preference across WiFi and cellular networks.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _buildAudioQualityRow(
+                  context: modalContext,
+                  quality: AudioQuality.high,
+                  title: 'High Fidelity',
+                  subtitle: 'Up to 256 kbps AAC • Highest studio clarity',
+                  icon: Icons.high_quality_rounded,
+                  selected: controller.audioQuality == AudioQuality.high,
+                  accent: accent,
+                  colorScheme: colorScheme,
+                  theme: theme,
+                  onTap: () {
+                    M3EHaptics.trigger(M3EHapticFeedback.medium);
+                    controller.setAudioQuality(AudioQuality.high);
+                    Navigator.of(modalContext).pop();
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('Audio quality set to High Fidelity (256 kbps)'),
+                        duration: const Duration(seconds: 2),
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildAudioQualityRow(
+                  context: modalContext,
+                  quality: AudioQuality.normal,
+                  title: 'Standard',
+                  subtitle: '~128–160 kbps AAC • Balanced data & quality',
+                  icon: Icons.tune_rounded,
+                  selected: controller.audioQuality == AudioQuality.normal,
+                  accent: accent,
+                  colorScheme: colorScheme,
+                  theme: theme,
+                  onTap: () {
+                    M3EHaptics.trigger(M3EHapticFeedback.medium);
+                    controller.setAudioQuality(AudioQuality.normal);
+                    Navigator.of(modalContext).pop();
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('Audio quality set to Standard (128–160 kbps)'),
+                        duration: const Duration(seconds: 2),
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildAudioQualityRow(
+                  context: modalContext,
+                  quality: AudioQuality.low,
+                  title: 'Data Saver',
+                  subtitle: '~48–96 kbps Opus/AAC • Ultra-low data consumption',
+                  icon: Icons.data_saver_on_rounded,
+                  selected: controller.audioQuality == AudioQuality.low,
+                  accent: accent,
+                  colorScheme: colorScheme,
+                  theme: theme,
+                  onTap: () {
+                    M3EHaptics.trigger(M3EHapticFeedback.medium);
+                    controller.setAudioQuality(AudioQuality.low);
+                    Navigator.of(modalContext).pop();
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('Audio quality set to Data Saver (48–96 kbps)'),
+                        duration: const Duration(seconds: 2),
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Builds a clickable row for selecting an audio quality preference option.
+  Widget _buildAudioQualityRow({
+    required BuildContext context,
+    required AudioQuality quality,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required bool selected,
+    required Color accent,
+    required ColorScheme colorScheme,
+    required ThemeData theme,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: selected
+                    ? accent.withValues(alpha: 0.15)
+                    : colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Center(
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? accent : colorScheme.onSurface,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: selected ? accent : colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? accent.withValues(alpha: 0.18)
+                              : colorScheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          quality.badge,
+                          style: TextStyle(
+                            color: selected ? accent : colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 10,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
                     style: theme.textTheme.bodySmall?.copyWith(

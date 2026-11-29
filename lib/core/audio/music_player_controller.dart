@@ -19,6 +19,7 @@ import '../network/lyrics_service.dart';
 import '../offline/download_notification_service.dart';
 import '../offline/offline_download_service.dart';
 import '../playlist/playlist_service.dart';
+import 'audio_quality.dart';
 import 'audio_route_service.dart';
 import 'music_audio_handler.dart';
 import 'stream_extractor.dart';
@@ -200,6 +201,9 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Whether beta channel updates are enabled.
   bool _isBetaChannelEnabled = false;
+
+  /// Active streaming audio quality preference.
+  AudioQuality _audioQuality = AudioQuality.high;
 
   /// Backing instance for offline download service.
   OfflineDownloadService? _offlineService;
@@ -471,6 +475,19 @@ class MusicPlayerController extends ChangeNotifier {
   void setBetaChannel(bool enabled) {
     if (_isBetaChannelEnabled != enabled) {
       _isBetaChannelEnabled = enabled;
+      unawaited(_persistSettings());
+      notifyListeners();
+    }
+  }
+
+  /// Active streaming audio quality preference.
+  AudioQuality get audioQuality => _audioQuality;
+
+  /// Sets active streaming audio quality preference, syncs to extractor, and persists choice.
+  void setAudioQuality(AudioQuality quality) {
+    if (_audioQuality != quality) {
+      _audioQuality = quality;
+      _extractor.audioQuality = quality;
       unawaited(_persistSettings());
       notifyListeners();
     }
@@ -1849,6 +1866,14 @@ class MusicPlayerController extends ChangeNotifier {
         if (beta != null) {
           _isBetaChannelEnabled = beta;
         }
+        final qualityName = decoded['audioQuality'] as String?;
+        if (qualityName != null) {
+          _audioQuality = AudioQuality.values.firstWhere(
+            (AudioQuality q) => q.name == qualityName,
+            orElse: () => AudioQuality.high,
+          );
+          _extractor.audioQuality = _audioQuality;
+        }
         final lastSongMap = decoded['lastPlayedSong'] as Map<String, dynamic>?;
         if (lastSongMap != null) {
           final s = SongModel.fromMap(lastSongMap);
@@ -1875,6 +1900,7 @@ class MusicPlayerController extends ChangeNotifier {
       'isLiquidMeshEnabled': _isLiquidMeshEnabled,
       'isDeveloperModeEnabled': _isDeveloperModeEnabled,
       'isBetaChannelEnabled': _isBetaChannelEnabled,
+      'audioQuality': _audioQuality.name,
       if (_currentSong != null) ...<String, Object>{
         'lastPlayedSong': _currentSong!.toMap(),
         'lastPositionMs': _position.inMilliseconds,

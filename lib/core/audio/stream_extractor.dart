@@ -1,5 +1,7 @@
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
+import 'audio_quality.dart';
+
 /// Cache entry holding stream URL candidates and extraction timestamp.
 class StreamCacheEntry {
   /// Ordered list of candidate stream URLs (highest quality audio first, muxed fallback last).
@@ -27,6 +29,20 @@ class StreamCacheEntry {
 class AudioStreamExtractor {
   /// YoutubeExplode instance for parsing media manifests.
   final YoutubeExplode _client = YoutubeExplode();
+
+  /// Active audio quality preference.
+  AudioQuality _audioQuality = AudioQuality.high;
+
+  /// Active audio quality preference.
+  AudioQuality get audioQuality => _audioQuality;
+
+  /// Sets active audio quality preference and invalidates cache if changed.
+  set audioQuality(AudioQuality quality) {
+    if (_audioQuality != quality) {
+      _audioQuality = quality;
+      clearCache();
+    }
+  }
 
   /// In-memory cache mapping video ID to cached stream entries.
   final Map<String, StreamCacheEntry> _cache = <String, StreamCacheEntry>{};
@@ -168,39 +184,65 @@ class AudioStreamExtractor {
     return candidates.isNotEmpty ? candidates.first : null;
   }
 
-  /// Extracts candidate playback URLs ordered by quality and buffer responsiveness on low internet.
+  /// Extracts candidate playback URLs ordered by quality preference and buffer responsiveness.
   List<String> _extractCandidateUrls(StreamManifest manifest) {
     final results = <String>[];
 
-    /// 1. Prioritize fast-buffering M4A / AAC audio-only streams (itag 140 ~128kbps).
     final aacStreams = manifest.audioOnly
         .where((s) => s.container.name.toLowerCase() == 'mp4')
         .toList();
-    if (aacStreams.isNotEmpty) {
-      final bestAac = aacStreams.withHighestBitrate().url.toString();
-      results.add(bestAac);
-    }
-
-    /// 2. Opus audio-only streams (WebM).
     final opusStreams = manifest.audioOnly
         .where((s) => s.container.name.toLowerCase() != 'mp4')
         .toList();
-    if (opusStreams.isNotEmpty) {
-      final bestOpus = opusStreams.withHighestBitrate().url.toString();
-      if (!results.contains(bestOpus)) {
-        results.add(bestOpus);
-      }
 
-      /// 3. Lightweight Opus stream (~50-70 kbps) as ultra-resilient fallback for 2G/3G low internet.
-      if (opusStreams.length > 1) {
-        final fastLowOpus = opusStreams.sortByBitrate().first.url.toString();
-        if (!results.contains(fastLowOpus)) {
-          results.add(fastLowOpus);
+    switch (_audioQuality) {
+      case AudioQuality.low:
+        // Prioritize lightweight streams (~50-96 kbps Opus/AAC)
+        if (opusStreams.isNotEmpty) {
+          final lowOpus = opusStreams.sortByBitrate().first.url.toString();
+          results.add(lowOpus);
         }
-      }
+        if (aacStreams.isNotEmpty) {
+          final lowAac = aacStreams.sortByBitrate().first.url.toString();
+          if (!results.contains(lowAac)) results.add(lowAac);
+        }
+        // Add higher bitrate as fallback
+        if (aacStreams.isNotEmpty) {
+          final bestAac = aacStreams.withHighestBitrate().url.toString();
+          if (!results.contains(bestAac)) results.add(bestAac);
+        }
+        break;
+
+      case AudioQuality.normal:
+        // Prioritize standard 128-160 kbps AAC/Opus
+        if (aacStreams.isNotEmpty) {
+          final standardAac = aacStreams.sortByBitrate().first.url.toString();
+          results.add(standardAac);
+        }
+        if (opusStreams.isNotEmpty) {
+          final bestOpus = opusStreams.withHighestBitrate().url.toString();
+          if (!results.contains(bestOpus)) results.add(bestOpus);
+        }
+        break;
+
+      case AudioQuality.high:
+        // Prioritize highest bitrate available (AAC 256 / Opus high)
+        if (aacStreams.isNotEmpty) {
+          final bestAac = aacStreams.withHighestBitrate().url.toString();
+          results.add(bestAac);
+        }
+        if (opusStreams.isNotEmpty) {
+          final bestOpus = opusStreams.withHighestBitrate().url.toString();
+          if (!results.contains(bestOpus)) results.add(bestOpus);
+        }
+        if (opusStreams.length > 1) {
+          final fastLowOpus = opusStreams.sortByBitrate().first.url.toString();
+          if (!results.contains(fastLowOpus)) results.add(fastLowOpus);
+        }
+        break;
     }
 
-    /// 4. Muxed MP4 video+audio fallback (extremely resilient against 403 errors).
+    /// Muxed MP4 video+audio fallback (extremely resilient against 403 errors).
     if (manifest.muxed.isNotEmpty) {
       final bestMuxed = manifest.muxed.sortByBitrate().last.url.toString();
       if (!results.contains(bestMuxed)) {

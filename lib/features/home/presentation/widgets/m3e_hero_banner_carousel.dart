@@ -1,7 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../../../../core/audio/music_player_controller.dart';
 import '../../../../models/song_model.dart';
 
 /// Material 3 Expressive Hero Carousel with smooth deceleration and focal snap.
@@ -51,9 +53,17 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDesktop = MediaQuery.sizeOf(context).width > 850;
-    final accent = colorScheme.primary;
 
-    // Take top 10 blockbuster hits for the carousel
+    final musicController = Provider.of<MusicPlayerController>(context);
+    final rawAccent = musicController.dynamicAccentColor;
+    final hsl = HSLColor.fromColor(rawAccent);
+    final accent = hsl.lightness < 0.48
+        ? hsl.withLightness(0.56).withSaturation(hsl.saturation.clamp(0.70, 1.0)).toColor()
+        : rawAccent;
+    final playIconColor = accent.computeLuminance() > 0.55
+        ? Colors.black87
+        : Colors.white;
+
     final displaySongs = widget.songs.take(10).toList();
     final double carouselHeight = isDesktop ? 240 : 210;
 
@@ -93,7 +103,6 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                 image: Stack(
                   fit: StackFit.expand,
                   children: <Widget>[
-                    // 1. High-resolution album artwork backdrop
                     CachedNetworkImage(
                       imageUrl: song.thumbnailUrl,
                       fit: BoxFit.cover,
@@ -124,26 +133,28 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                               ),
                     ),
 
-                    // 2. Multi-stop cinematic dark gradient vignette
-                    Positioned.fill(
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: carouselHeight * 0.70,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            stops: const <double>[0.0, 0.35, 0.65, 1.0],
+                            stops: const <double>[0.0, 0.38, 0.72, 1.0],
                             colors: <Color>[
                               Colors.transparent,
-                              Colors.black.withValues(alpha: 0.05),
-                              Colors.black.withValues(alpha: 0.55),
-                              Colors.black.withValues(alpha: 0.90),
+                              Colors.black.withValues(alpha: 0.18),
+                              Colors.black.withValues(alpha: 0.65),
+                              Colors.black.withValues(alpha: 0.92),
                             ],
                           ),
                         ),
                       ),
                     ),
 
-                    // 3. Active Now Playing Badge Pill (Top-Right)
                     if (isCurrentPlaying)
                       Positioned(
                         top: 12,
@@ -184,7 +195,6 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                         ),
                       ),
 
-                    // 4. Bottom Info Bar: Song Info + Vibrant High-Contrast Play Button
                     Positioned(
                       left: 14,
                       right: 14,
@@ -192,7 +202,6 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: <Widget>[
-                          // Left: Song Title & Artist
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,16 +211,17 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                                   song.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 16.5,
-                                    letterSpacing: -0.2,
+                                    fontSize: isDesktop ? 18 : 16,
+                                    letterSpacing: -0.3,
+                                    height: 1.2,
                                     shadows: <Shadow>[
                                       Shadow(
-                                        color: Colors.black,
-                                        blurRadius: 8,
-                                        offset: Offset(0, 1),
+                                        color: Colors.black.withValues(alpha: 0.65),
+                                        blurRadius: 4,
+                                        offset: const Offset(0, 1),
                                       ),
                                     ],
                                   ),
@@ -222,15 +232,15 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.85),
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 12.5,
+                                    color: Colors.white.withValues(alpha: 0.82),
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: isDesktop ? 13 : 12,
                                     letterSpacing: -0.1,
-                                    shadows: const <Shadow>[
+                                    shadows: <Shadow>[
                                       Shadow(
-                                        color: Colors.black,
-                                        blurRadius: 6,
-                                        offset: Offset(0, 1),
+                                        color: Colors.black.withValues(alpha: 0.50),
+                                        blurRadius: 3,
+                                        offset: const Offset(0, 1),
                                       ),
                                     ],
                                   ),
@@ -240,7 +250,6 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                           ),
                           const SizedBox(width: 12),
 
-                          // Right: Vibrant Dynamic Theme Play/Pause FAB
                           Container(
                             width: 44,
                             height: 44,
@@ -249,8 +258,8 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                               shape: BoxShape.circle,
                               boxShadow: <BoxShadow>[
                                 BoxShadow(
-                                  color: accent.withValues(alpha: 0.40),
-                                  blurRadius: 10,
+                                  color: accent.withValues(alpha: 0.45),
+                                  blurRadius: 12,
                                   offset: const Offset(0, 3),
                                 ),
                                 BoxShadow(
@@ -260,12 +269,19 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                                 ),
                               ],
                             ),
-                            child: Icon(
-                              isCurrentPlaying
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 26,
-                              color: colorScheme.onPrimary,
+                            child: Center(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  left: isCurrentPlaying ? 0 : 2,
+                                ),
+                                child: Icon(
+                                  isCurrentPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  size: 26,
+                                  color: playIconColor,
+                                ),
+                              ),
                             ),
                           ),
                         ],

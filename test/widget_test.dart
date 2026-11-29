@@ -7,6 +7,9 @@ void main() {
   testWidgets('GoogleMusicApp smoke test', (WidgetTester tester) async {
     final controller = MusicPlayerController();
     await tester.pumpWidget(GoogleMusicApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Google Music'), findsOneWidget);
+    // Drain splash screen transition timer
+    await tester.pumpAndSettle(const Duration(seconds: 4));
   });
 }
