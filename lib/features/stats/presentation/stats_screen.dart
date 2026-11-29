@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/audio/music_player_controller.dart';
@@ -21,7 +21,6 @@ class StatsScreen extends StatelessWidget {
     final hPad = isDesktop ? 24.0 : 12.0;
     final accent = controller.dynamicAccentColor;
 
-    // Compute stats
     final totalListenSeconds = tracker.totalListenSeconds;
     final totalMinutes = totalListenSeconds ~/ 60;
     final durationHours = totalMinutes ~/ 60;
@@ -63,9 +62,6 @@ class StatsScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
         children: <Widget>[
-          // ----------------------------------------------------
-          // 1. HERO CARD: TOTAL TIME LISTENED
-          // ----------------------------------------------------
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -77,7 +73,6 @@ class StatsScreen extends StatelessWidget {
             ),
             child: Stack(
               children: <Widget>[
-                // Decorative wave / music icon in background
                 Positioned(
                   right: -10,
                   bottom: -15,
@@ -133,15 +128,9 @@ class StatsScreen extends StatelessWidget {
               ],
             ),
           ),
-
           const SizedBox(height: 10),
-
-          // ----------------------------------------------------
-          // 2. 2x2 METRICS BENTO GRID
-          // ----------------------------------------------------
           Row(
             children: <Widget>[
-              // Total Plays
               Expanded(
                 child: _buildMetricCard(
                   icon: Icons.play_arrow_rounded,
@@ -152,7 +141,6 @@ class StatsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              // Unique Songs
               Expanded(
                 child: _buildMetricCard(
                   icon: Icons.music_note_rounded,
@@ -164,12 +152,9 @@ class StatsScreen extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 8),
-
           Row(
             children: <Widget>[
-              // Unique Artists
               Expanded(
                 child: _buildMetricCard(
                   icon: Icons.person_rounded,
@@ -180,7 +165,6 @@ class StatsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              // Liked Songs
               Expanded(
                 child: _buildMetricCard(
                   icon: Icons.favorite_rounded,
@@ -192,12 +176,7 @@ class StatsScreen extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 12),
-
-          // ----------------------------------------------------
-          // 3. YOUR FAVOURITE ARTIST CARD
-          // ----------------------------------------------------
           if (favArtist != null) ...<Widget>[
             Container(
               padding: const EdgeInsets.all(14),
@@ -210,7 +189,6 @@ class StatsScreen extends StatelessWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  // Artist Image
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: SizedBox(
@@ -218,11 +196,21 @@ class StatsScreen extends StatelessWidget {
                       height: 72,
                       child:
                           favArtist.thumbnailUrl != null &&
-                              favArtist.thumbnailUrl!.isNotEmpty
-                          ? Image.network(
-                              favArtist.thumbnailUrl!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, err, stack) => Container(
+                                  favArtist.thumbnailUrl!.isNotEmpty
+                              ? Image.network(
+                                favArtist.thumbnailUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, err, stack) =>
+                                    Container(
+                                  color: colorScheme.surfaceContainerHigh,
+                                  child: Icon(
+                                    Icons.person_rounded,
+                                    color: colorScheme.onSurfaceVariant,
+                                    size: 36,
+                                  ),
+                                ),
+                              )
+                              : Container(
                                 color: colorScheme.surfaceContainerHigh,
                                 child: Icon(
                                   Icons.person_rounded,
@@ -230,21 +218,9 @@ class StatsScreen extends StatelessWidget {
                                   size: 36,
                                 ),
                               ),
-                            )
-                          : Container(
-                              color: colorScheme.surfaceContainerHigh,
-                              child: Icon(
-                                Icons.person_rounded,
-                                color: colorScheme.onSurfaceVariant,
-                                size: 36,
-                              ),
-                            ),
                     ),
                   ),
-
                   const SizedBox(width: 14),
-
-                  // Artist Info & Chips
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -339,15 +315,10 @@ class StatsScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
           ],
-
-          // ----------------------------------------------------
-          // 4. TOP 5 MOST PLAYED SONGS
-          // ----------------------------------------------------
           if (topSongs.isNotEmpty) ...<Widget>[
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
                 'TOP TRACKS',
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -374,7 +345,6 @@ class StatsScreen extends StatelessWidget {
                   ),
                   child: Row(
                     children: <Widget>[
-                      // Rank number
                       SizedBox(
                         width: 24,
                         child: Text(
@@ -389,7 +359,6 @@ class StatsScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // Album art
                       M3EAlbumArt(
                         imageUrl: song.thumbnailUrl,
                         size: 44,
@@ -448,15 +417,10 @@ class StatsScreen extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 14),
           ],
-
-          // ----------------------------------------------------
-          // 5. TOP ARTISTS LIST
-          // ----------------------------------------------------
           if (topArtists.isNotEmpty) ...<Widget>[
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
                 'TOP ARTISTS',
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -472,7 +436,6 @@ class StatsScreen extends StatelessWidget {
               outerRadius: 12,
               innerRadius: 4,
               gap: 2,
-              haptic: M3EHapticFeedback.light,
               itemCount: topArtists.length,
               itemBuilder: (BuildContext context, int index) {
                 final artist = topArtists[index];
@@ -483,7 +446,6 @@ class StatsScreen extends StatelessWidget {
                   ),
                   child: Row(
                     children: <Widget>[
-                      // Rank number
                       SizedBox(
                         width: 24,
                         child: Text(
@@ -498,7 +460,6 @@ class StatsScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // Circle Avatar
                       Container(
                         width: 40,
                         height: 40,
@@ -508,21 +469,21 @@ class StatsScreen extends StatelessWidget {
                         ),
                         child: artist.thumbnailUrl != null
                             ? ClipOval(
-                                child: Image.network(
-                                  artist.thumbnailUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, err, stack) => Icon(
-                                    Icons.person_rounded,
-                                    color: colorScheme.onSurfaceVariant,
-                                    size: 22,
-                                  ),
+                              child: Image.network(
+                                artist.thumbnailUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, err, stack) => Icon(
+                                  Icons.person_rounded,
+                                  color: colorScheme.onSurfaceVariant,
+                                  size: 22,
                                 ),
-                              )
-                            : Icon(
-                                Icons.person_rounded,
-                                color: colorScheme.onSurfaceVariant,
-                                size: 22,
                               ),
+                            )
+                            : Icon(
+                              Icons.person_rounded,
+                              color: colorScheme.onSurfaceVariant,
+                              size: 22,
+                            ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -559,15 +520,10 @@ class StatsScreen extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 14),
           ],
-
-          // ----------------------------------------------------
-          // 6. LANGUAGE & GENRE VIBES
-          // ----------------------------------------------------
           if (langAffinities.isNotEmpty) ...<Widget>[
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
                 'YOUR VIBES & GENRES',
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -579,14 +535,14 @@ class StatsScreen extends StatelessWidget {
               ),
             ),
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 5,
+                runSpacing: 5,
                 children: langAffinities.map((entry) {
                   final capitalized =
                       entry.key[0].toUpperCase() + entry.key.substring(1);
@@ -619,14 +575,12 @@ class StatsScreen extends StatelessWidget {
               ),
             ),
           ],
-
           const SizedBox(height: 100),
         ],
       ),
     );
   }
 
-  // Metric 1-card widget
   Widget _buildMetricCard({
     required IconData icon,
     required String value,
