@@ -1403,13 +1403,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -1425,7 +1429,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
           content: SizedBox(
-            width: double.maxFinite,
+            width: dialogContentWidth,
             child: Text(
               'Remove "${song.title}" from offline storage? You can always download it again later.',
               textAlign: TextAlign.center,
@@ -1487,13 +1491,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -1512,11 +1520,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: Text(
-            'This will clear your recent listening history.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          content: SizedBox(
+            width: dialogContentWidth,
+            child: Text(
+              'This will clear your recent listening history.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           actions: <Widget>[
@@ -1557,13 +1568,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final textController = TextEditingController();
     final colorScheme = Theme.of(context).colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -1576,7 +1591,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           content: SizedBox(
-            width: double.maxFinite,
+            width: dialogContentWidth,
             child: TextField(
               controller: textController,
               autofocus: true,

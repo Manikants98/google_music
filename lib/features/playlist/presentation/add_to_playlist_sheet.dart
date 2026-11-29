@@ -255,13 +255,17 @@ class AddToPlaylistSheet extends StatelessWidget {
     final textController = TextEditingController();
     final colorScheme = Theme.of(context).colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -274,7 +278,7 @@ class AddToPlaylistSheet extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           content: SizedBox(
-            width: double.maxFinite,
+            width: dialogContentWidth,
             child: TextField(
               controller: textController,
               autofocus: true,

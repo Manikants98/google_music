@@ -58,7 +58,10 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     final rawAccent = musicController.dynamicAccentColor;
     final hsl = HSLColor.fromColor(rawAccent);
     final accent = hsl.lightness < 0.48
-        ? hsl.withLightness(0.56).withSaturation(hsl.saturation.clamp(0.70, 1.0)).toColor()
+        ? hsl
+              .withLightness(0.56)
+              .withSaturation(hsl.saturation.clamp(0.70, 1.0))
+              .toColor()
         : rawAccent;
     final playIconColor = accent.computeLuminance() > 0.55
         ? Colors.black87
@@ -219,7 +222,9 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                                     height: 1.2,
                                     shadows: <Shadow>[
                                       Shadow(
-                                        color: Colors.black.withValues(alpha: 0.65),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.65,
+                                        ),
                                         blurRadius: 4,
                                         offset: const Offset(0, 1),
                                       ),
@@ -238,7 +243,9 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                                     letterSpacing: -0.1,
                                     shadows: <Shadow>[
                                       Shadow(
-                                        color: Colors.black.withValues(alpha: 0.50),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.50,
+                                        ),
                                         blurRadius: 3,
                                         offset: const Offset(0, 1),
                                       ),

@@ -515,6 +515,10 @@ class SleepTimerSheet extends StatelessWidget {
     Color accent,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
     int selectedMinutes = 20;
 
     showDialog<void>(
@@ -528,6 +532,10 @@ class SleepTimerSheet extends StatelessWidget {
             final stopTimeStr = formatStopTime(targetTime);
 
             return AlertDialog(
+              insetPadding: EdgeInsets.symmetric(
+                horizontal: isDesktop ? 32 : 16,
+                vertical: 24,
+              ),
               backgroundColor: colorScheme.surfaceContainerHighest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
@@ -537,8 +545,10 @@ class SleepTimerSheet extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontWeight: FontWeight.w800),
               ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
+              content: SizedBox(
+                width: dialogContentWidth,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
                     '$selectedMinutes minutes',
@@ -572,6 +582,7 @@ class SleepTimerSheet extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
               actions: <Widget>[
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),

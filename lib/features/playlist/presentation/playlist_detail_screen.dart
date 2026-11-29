@@ -617,13 +617,17 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     final textController = TextEditingController(text: playlist.name);
     final colorScheme = Theme.of(context).colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -636,7 +640,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           content: SizedBox(
-            width: double.maxFinite,
+            width: dialogContentWidth,
             child: TextField(
               controller: textController,
               autofocus: true,
@@ -694,13 +698,17 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   ) {
     final colorScheme = Theme.of(context).colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -714,7 +722,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
           content: SizedBox(
-            width: double.maxFinite,
+            width: dialogContentWidth,
             child: Text(
               'Are you sure you want to delete this playlist? This action cannot be undone.',
               textAlign: TextAlign.center,
@@ -901,11 +909,19 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
+            vertical: 24,
+          ),
           backgroundColor: colorScheme.surfaceContainerHighest,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -915,11 +931,14 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             'Cancel Batch Download?',
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
-          content: Text(
-            '$downloadedCount of $totalCount songs are saved. Stopping now will cancel remaining songs in the download queue.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          content: SizedBox(
+            width: dialogContentWidth,
+            child: Text(
+              '$downloadedCount of $totalCount songs are saved. Stopping now will cancel remaining songs in the download queue.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           actions: <Widget>[

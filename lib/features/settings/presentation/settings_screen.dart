@@ -1082,13 +1082,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -1105,7 +1109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           content: SizedBox(
-            width: double.maxFinite,
+            width: dialogContentWidth,
             child: Text(
               'This will permanently remove all ${controller.history.length} recently played tracks from your library history.',
               textAlign: TextAlign.center,
@@ -1160,13 +1164,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final accent = controller.dynamicAccentColor;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 32 : 16,
             vertical: 24,
           ),
           backgroundColor: colorScheme.surfaceContainerHighest,
@@ -1183,7 +1191,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           content: SizedBox(
-            width: double.maxFinite,
+            width: dialogContentWidth,
             child: Text(
               'This will free up cached audio stream URLs and reload active streams from YouTube Music.',
               textAlign: TextAlign.center,
@@ -1249,10 +1257,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final dialogContentWidth =
+        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: isDesktop ? 32 : 16,
+          vertical: 24,
+        ),
         backgroundColor: colorScheme.surfaceContainerHighest,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -1265,7 +1281,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         content: SizedBox(
-          width: double.maxFinite,
+          width: dialogContentWidth,
           child: Text(
             'This will permanently remove all ${controller.downloadedSongs.length} offline songs (${controller.offlineService.formattedStorageUsed}) from your device storage.',
             textAlign: TextAlign.center,
