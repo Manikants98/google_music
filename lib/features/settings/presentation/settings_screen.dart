@@ -221,26 +221,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => _showThemeModal(context, controller),
               ),
               _SettingsItem(
-                icon: Icons.auto_awesome_rounded,
-                title: 'Dynamic Accent',
-                subtitle: 'Theme colors adapt dynamically to song artwork',
-                trailing: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    shape: BoxShape.circle,
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.4),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              _SettingsItem(
                 icon: Icons.waves_rounded,
                 title: 'Fluid Animated Background',
                 subtitle: 'Flowing organic liquid mesh canvas in Now Playing',
@@ -327,16 +307,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       letterSpacing: 0.5,
                     ),
                   ),
-                ),
-              ),
-              _SettingsItem(
-                icon: Icons.psychology_rounded,
-                title: 'Personalized Discovery',
-                subtitle: 'Smart recommendations adapt to your listening taste',
-                trailing: Icon(
-                  Icons.check_circle_rounded,
-                  color: accent,
-                  size: 20,
                 ),
               ),
               _SettingsItem(
@@ -503,12 +473,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => DownloadNotificationService.openUrl(
                   'https://github.com/Manikants98',
                 ),
-              ),
-              _SettingsItem(
-                icon: Icons.stream_rounded,
-                title: 'Music Engine',
-                subtitle: 'Innertube API (WEB_REMIX)',
-                trailing: Icon(Icons.verified_rounded, color: accent, size: 18),
               ),
             ],
           ),
