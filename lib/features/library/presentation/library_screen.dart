@@ -83,7 +83,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       body: CustomScrollView(
         slivers: <Widget>[
-          // Standard M3E Filter Chips (Identical pattern to HomeScreen)
           SliverToBoxAdapter(
             child: SizedBox(
               height: 38,
@@ -112,11 +111,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
-          // ----------------------------------------------------
-          // MAIN DASHBOARD (When 'Library' tab is active)
-          // ----------------------------------------------------
           if (_activeTab == 'Library') ...<Widget>[
-            // Bento Grid Cards (matching app's 12dp card border radius)
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               sliver: SliverToBoxAdapter(
@@ -136,7 +131,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
             const SliverToBoxAdapter(child: SizedBox(height: 10)),
 
-            // Featured / Most Played Banner Card (12dp radius, 6dp inner art)
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               sliver: SliverToBoxAdapter(
@@ -153,7 +147,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
 
-            // Recently Played Carousel (using app's standard section header and 136dp M3EAlbumArt)
             if (history.isNotEmpty) ...<Widget>[
               SliverToBoxAdapter(
                 child: _buildSectionHeader(
@@ -178,7 +171,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: EdgeInsets.symmetric(horizontal: hPad),
                     itemCount: history.take(12).length,
-                    separatorBuilder: (context, index) => const SizedBox(width: 14),
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(width: 14),
                     itemBuilder: (context, index) {
                       final song = history[index];
                       return GestureDetector(
@@ -226,7 +220,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ],
 
-            // Playlists Section Header
             SliverToBoxAdapter(
               child: _buildSectionHeader(
                 context: context,
@@ -239,7 +232,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   label: const Text('New'),
                   style: M3EButtonStyle.tonal,
                   size: M3EButtonSize.sm,
-                  onPressed: () => _showCreatePlaylistDialog(context, controller),
+                  onPressed: () =>
+                      _showCreatePlaylistDialog(context, controller),
                 ),
               ),
             ),
@@ -271,9 +265,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
           ],
 
-          // ----------------------------------------------------
-          // DEDICATED TAB: PLAYLISTS
-          // ----------------------------------------------------
           if (_activeTab == 'Playlists') ...<Widget>[
             SliverToBoxAdapter(
               child: _buildSectionHeader(
@@ -287,7 +278,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   label: const Text('Create'),
                   style: M3EButtonStyle.tonal,
                   size: M3EButtonSize.sm,
-                  onPressed: () => _showCreatePlaylistDialog(context, controller),
+                  onPressed: () =>
+                      _showCreatePlaylistDialog(context, controller),
                 ),
               ),
             ),
@@ -316,18 +308,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         Icon(
                           Icons.queue_music_rounded,
                           size: 56,
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.4,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Text(
                           'No playlists yet',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'Create custom mixes to organize your favorite tracks',
                           textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 14),
                         M3EButton(
@@ -336,7 +334,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ),
                           label: const Text('Create Playlist'),
                           style: M3EButtonStyle.tonal,
-                          onPressed: () => _showCreatePlaylistDialog(context, controller),
+                          onPressed: () =>
+                              _showCreatePlaylistDialog(context, controller),
                         ),
                       ],
                     ),
@@ -345,9 +344,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
           ],
 
-          // ----------------------------------------------------
-          // DEDICATED TAB: LIKED SONGS
-          // ----------------------------------------------------
           if (_activeTab == 'Liked') ...<Widget>[
             SliverToBoxAdapter(
               child: _buildSectionHeader(
@@ -362,7 +358,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         label: const Text('Play all'),
                         style: M3EButtonStyle.tonal,
                         size: M3EButtonSize.sm,
-                        onPressed: () => controller.playSong(liked.first, newQueue: liked),
+                        onPressed: () =>
+                            controller.playSong(liked.first, newQueue: liked),
                       )
                     : null,
               ),
@@ -379,7 +376,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     haptic: M3EHapticFeedback.light,
                     itemCount: liked.length,
                     onTap: (int index) {
-                      M3ESongTile.handleTap(context, liked[index], queue: liked);
+                      M3ESongTile.handleTap(
+                        context,
+                        liked[index],
+                        queue: liked,
+                      );
                     },
                     itemBuilder: (BuildContext context, int index) {
                       return M3ESongTile(song: liked[index]);
@@ -397,17 +398,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       Icon(
                         Icons.favorite_outline_rounded,
                         size: 56,
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.4,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'No liked songs yet',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'Tap the heart icon on any song to save it here',
-                        style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -415,9 +422,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
           ],
 
-          // ----------------------------------------------------
-          // DEDICATED TAB: DOWNLOADED
-          // ----------------------------------------------------
           if (_activeTab == 'Downloaded') ...<Widget>[
             SliverToBoxAdapter(
               child: _buildSectionHeader(
@@ -425,7 +429,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 label: 'OFFLINE STORAGE',
                 title: 'Downloaded (${downloaded.length})',
                 extraAction: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
@@ -453,7 +460,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     haptic: M3EHapticFeedback.light,
                     itemCount: downloaded.length,
                     onTap: (int index) {
-                      M3ESongTile.handleTap(context, downloaded[index], queue: downloaded);
+                      M3ESongTile.handleTap(
+                        context,
+                        downloaded[index],
+                        queue: downloaded,
+                      );
                     },
                     itemBuilder: (BuildContext context, int index) {
                       final item = downloaded[index];
@@ -465,7 +476,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             size: 20,
                             color: colorScheme.onSurfaceVariant,
                           ),
-                          onPressed: () => _confirmRemoveDownload(context, controller, item),
+                          onPressed: () =>
+                              _confirmRemoveDownload(context, controller, item),
                         ),
                       );
                     },
@@ -482,17 +494,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       Icon(
                         Icons.download_for_offline_outlined,
                         size: 56,
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.4,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'No downloaded music',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'Download tracks for offline listening from the track menu',
-                        style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -500,9 +518,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
           ],
 
-          // ----------------------------------------------------
-          // DEDICATED TAB: HISTORY
-          // ----------------------------------------------------
           if (_activeTab == 'History') ...<Widget>[
             SliverToBoxAdapter(
               child: _buildSectionHeader(
@@ -517,7 +532,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         label: const Text('Clear'),
                         style: M3EButtonStyle.tonal,
                         size: M3EButtonSize.sm,
-                        onPressed: () => _confirmClearHistory(context, controller),
+                        onPressed: () =>
+                            _confirmClearHistory(context, controller),
                       )
                     : null,
               ),
@@ -534,7 +550,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     haptic: M3EHapticFeedback.light,
                     itemCount: history.length,
                     onTap: (int index) {
-                      M3ESongTile.handleTap(context, history[index], queue: history);
+                      M3ESongTile.handleTap(
+                        context,
+                        history[index],
+                        queue: history,
+                      );
                     },
                     itemBuilder: (BuildContext context, int index) {
                       return M3ESongTile(song: history[index]);
@@ -552,17 +572,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       Icon(
                         Icons.history_rounded,
                         size: 56,
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.4,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'No history yet',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'Songs you play will show up here',
-                        style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -576,9 +602,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // SECTION HEADER (App-wide unified pattern)
-  // ----------------------------------------------------
   Widget _buildSectionHeader({
     required BuildContext context,
     required String label,
@@ -631,9 +654,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // BENTO GRID DASHBOARD WIDGET (12dp card border radius)
-  // ----------------------------------------------------
   Widget _buildBentoGrid({
     required BuildContext context,
     required MusicPlayerController controller,
@@ -647,12 +667,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }) {
     return Column(
       children: <Widget>[
-        // Top Row: Tall Liked Card + (Offline & History Stack)
         SizedBox(
           height: 160,
           child: Row(
             children: <Widget>[
-              // Left: Liked Songs Hero Tall Card (12dp radius)
               Expanded(
                 flex: 5,
                 child: Material(
@@ -726,20 +744,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
               const SizedBox(width: 8),
 
-              // Right: Stack of Offline & History Cards (12dp radius, 76dp each)
               Expanded(
                 flex: 5,
                 child: Column(
                   children: <Widget>[
-                    // Offline Card
                     Expanded(
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          onTap: () => setState(() => _activeTab = 'Downloaded'),
+                          onTap: () =>
+                              setState(() => _activeTab = 'Downloaded'),
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12),
@@ -762,7 +782,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: <Widget>[
                                       Text(
@@ -775,7 +796,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        downloadedCount == 0 ? 'Downloaded' : '$downloadedCount songs',
+                                        downloadedCount == 0
+                                            ? 'Downloaded'
+                                            : '$downloadedCount songs',
                                         style: TextStyle(
                                           fontSize: 11,
                                           color: colorScheme.onSurfaceVariant,
@@ -793,7 +816,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
                     const SizedBox(height: 8),
 
-                    // History Card
                     Expanded(
                       child: Material(
                         color: Colors.transparent,
@@ -801,7 +823,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           onTap: () => setState(() => _activeTab = 'History'),
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12),
@@ -824,7 +849,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: <Widget>[
                                       Text(
@@ -837,7 +863,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        historyCount == 0 ? 'Recent' : '$historyCount played',
+                                        historyCount == 0
+                                            ? 'Recent'
+                                            : '$historyCount played',
                                         style: TextStyle(
                                           fontSize: 11,
                                           color: colorScheme.onSurfaceVariant,
@@ -861,12 +889,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
         const SizedBox(height: 8),
 
-        // Bottom Row: Playlists & Top Tracks (12dp radius, 68dp each)
         SizedBox(
           height: 68,
           child: Row(
             children: <Widget>[
-              // Playlists Card
               Expanded(
                 child: Material(
                   color: Colors.transparent,
@@ -874,7 +900,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     onTap: () => setState(() => _activeTab = 'Playlists'),
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(12),
@@ -928,7 +957,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
               const SizedBox(width: 8),
 
-              // Stats & Insights Card
               Expanded(
                 child: Material(
                   color: Colors.transparent,
@@ -942,7 +970,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     },
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(12),
@@ -1000,9 +1031,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // FEATURED "★ MOST PLAYED" HERO CARD (16dp radius, 10dp inner art)
-  // ----------------------------------------------------
   Widget _buildFeaturedMostPlayedCard({
     required BuildContext context,
     required MusicPlayerController controller,
@@ -1016,8 +1044,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final featuredSong = speedDials.isNotEmpty
         ? speedDials.first
         : (history.isNotEmpty
-            ? history.first
-            : (liked.isNotEmpty ? liked.first : null));
+              ? history.first
+              : (liked.isNotEmpty ? liked.first : null));
 
     if (featuredSong == null) {
       return Container(
@@ -1083,7 +1111,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          // Square Artwork (proportioned 104dp with 10dp radius for perfect alignment)
           M3EAlbumArt(
             imageUrl: featuredSong.thumbnailUrl,
             size: 104,
@@ -1093,15 +1120,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
           const SizedBox(width: 14),
 
-          // Details & Action Buttons
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                // Badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2.5,
+                  ),
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(4),
@@ -1116,7 +1144,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 5),
                 Text(
                   featuredSong.title,
                   maxLines: 1,
@@ -1136,7 +1163,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     fontSize: 12,
                   ),
                 ),
-                const SizedBox(height: 9),
                 Row(
                   children: <Widget>[
                     M3EButton(
@@ -1146,7 +1172,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       label: const Text('Play all'),
                       style: M3EButtonStyle.tonal,
                       size: M3EButtonSize.sm,
-                      onPressed: () => controller.playSong(featuredSong, newQueue: queueToPlay),
+                      onPressed: () => controller.playSong(
+                        featuredSong,
+                        newQueue: queueToPlay,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Container(
@@ -1166,7 +1195,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         tooltip: 'Shuffle',
                         onPressed: () {
                           controller.toggleShuffle();
-                          controller.playSong(featuredSong, newQueue: queueToPlay);
+                          controller.playSong(
+                            featuredSong,
+                            newQueue: queueToPlay,
+                          );
                         },
                       ),
                     ),
@@ -1180,9 +1212,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // PLAYLISTS M3E LIST WIDGET (12dp outer, 4dp inner, 2dp gap)
-  // ----------------------------------------------------
   Widget _buildPlaylistsM3EList({
     required BuildContext context,
     required MusicPlayerController controller,
@@ -1200,9 +1229,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       onTap: (int index) {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (context) => PlaylistDetailScreen(
-              playlistId: playlists[index].id,
-            ),
+            builder: (context) =>
+                PlaylistDetailScreen(playlistId: playlists[index].id),
           ),
         );
       },
@@ -1263,14 +1291,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             fontSize: 12,
                           ),
                         ),
-                        if (controller.isPlaylistFullyDownloaded(playlist.songs)) ...<Widget>[
+                        if (controller.isPlaylistFullyDownloaded(
+                          playlist.songs,
+                        )) ...<Widget>[
                           const SizedBox(width: 6),
                           Icon(
                             Icons.download_done_rounded,
                             size: 13,
                             color: controller.dynamicAccentColor,
                           ),
-                        ] else if (controller.isPlaylistDownloading(playlist.songs)) ...<Widget>[
+                        ] else if (controller.isPlaylistDownloading(
+                          playlist.songs,
+                        )) ...<Widget>[
                           const SizedBox(width: 6),
                           SizedBox(
                             width: 10,
@@ -1302,9 +1334,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // EMPTY PLAYLISTS PROMPT (12dp radius)
-  // ----------------------------------------------------
   Widget _buildEmptyPlaylistsPrompt({
     required BuildContext context,
     required MusicPlayerController controller,
@@ -1326,7 +1355,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
               color: colorScheme.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(Icons.queue_music_rounded, color: colorScheme.onSurfaceVariant, size: 20),
+            child: Icon(
+              Icons.queue_music_rounded,
+              color: colorScheme.onSurfaceVariant,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1340,7 +1373,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 const SizedBox(height: 2),
                 Text(
                   'Organize tracks into your personal mixes',
-                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -1359,9 +1395,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // CONFIRM REMOVE DOWNLOAD DIALOG
-  // ----------------------------------------------------
   void _confirmRemoveDownload(
     BuildContext context,
     MusicPlayerController controller,
@@ -1375,21 +1408,30 @@ class _LibraryScreenState extends State<LibraryScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 24,
+          ),
           backgroundColor: colorScheme.surfaceContainerHighest,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           icon: Icon(Icons.delete_outline_rounded, color: accent, size: 28),
           title: Text(
             'Remove Download?',
             textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: SizedBox(
             width: double.maxFinite,
             child: Text(
               'Remove "${song.title}" from offline storage? You can always download it again later.',
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           actions: <Widget>[
@@ -1397,14 +1439,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
               onPressed: () => Navigator.of(context).pop(),
               child: Text(
                 'Cancel',
-                style: TextStyle(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: accent,
-                foregroundColor: accent.computeLuminance() > 0.5 ? Colors.black : Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                foregroundColor: accent.computeLuminance() > 0.5
+                    ? Colors.black
+                    : Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: () async {
                 Navigator.of(context).pop();
@@ -1412,10 +1461,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Removed "${song.title}" from offline music'),
+                      content: Text(
+                        'Removed "${song.title}" from offline music',
+                      ),
                       duration: const Duration(seconds: 2),
                       behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                   );
                 }
@@ -1428,9 +1481,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // CONFIRM CLEAR HISTORY DIALOG
-  // ----------------------------------------------------
   void _confirmClearHistory(
     BuildContext context,
     MusicPlayerController controller,
@@ -1442,33 +1492,51 @@ class _LibraryScreenState extends State<LibraryScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 24,
+          ),
           backgroundColor: colorScheme.surfaceContainerHighest,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          icon: const Icon(Icons.delete_sweep_rounded, color: Colors.redAccent, size: 28),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          icon: const Icon(
+            Icons.delete_sweep_rounded,
+            color: Colors.redAccent,
+            size: 28,
+          ),
           title: Text(
             'Clear Playback History?',
             textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: Text(
             'This will clear your recent listening history.',
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(
                 'Cancel',
-                style: TextStyle(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.redAccent,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: () {
                 Navigator.of(context).pop();
@@ -1482,9 +1550,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  // ----------------------------------------------------
-  // CREATE PLAYLIST DIALOG
-  // ----------------------------------------------------
   void _showCreatePlaylistDialog(
     BuildContext context,
     MusicPlayerController controller,
@@ -1497,9 +1562,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 24,
+          ),
           backgroundColor: colorScheme.surfaceContainerHighest,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: const Text(
             'New Playlist',
             textAlign: TextAlign.center,
@@ -1527,14 +1597,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: Text(
                 'Cancel',
-                style: TextStyle(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: accent,
-                foregroundColor: accent.computeLuminance() > 0.5 ? Colors.black : Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                foregroundColor: accent.computeLuminance() > 0.5
+                    ? Colors.black
+                    : Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: () async {
                 final name = textController.text.trim();
@@ -1547,7 +1624,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         content: Text('Created playlist "${created.name}"'),
                         duration: const Duration(seconds: 2),
                         behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     );
                   }
