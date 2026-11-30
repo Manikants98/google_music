@@ -1,3 +1,4 @@
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -86,27 +87,27 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     return PopScope(
       canPop: !_isDownloading,
       child: AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        backgroundColor: colorScheme.surfaceContainerHighest,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        backgroundColor: colorScheme.surfaceContainerHigh,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
         ),
-        contentPadding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
+        actionsPadding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+        titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
         title: Row(
           children: <Widget>[
             Container(
-              width: 44,
-              height: 44,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
+                color: accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 Icons.system_update_rounded,
                 color: accent,
-                size: 24,
+                size: 26,
               ),
             ),
             const SizedBox(width: 14),
@@ -120,18 +121,19 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
+                      letterSpacing: -0.3,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Row(
                     children: <Widget>[
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                          horizontal: 7,
+                          vertical: 2.5,
                         ),
                         decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.15),
+                          color: accent.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -139,7 +141,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                           style: TextStyle(
                             color: accent,
                             fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.1,
                           ),
                         ),
                       ),
@@ -171,6 +174,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 11,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -188,20 +192,33 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             children: <Widget>[
               if (_isDownloading) ...<Widget>[
                 const SizedBox(height: 12),
-                Text(
-                  _progress >= 1.0
-                      ? 'Opening package installer...'
-                      : 'Downloading update (${(_progress * 100).toInt()}%)...',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      _progress >= 1.0
+                          ? 'Opening installer...'
+                          : 'Downloading package...',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${(_progress * 100).toInt()}%',
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
                     value: _progress > 0 ? _progress : null,
-                    minHeight: 8,
+                    minHeight: 7,
                     backgroundColor: isDark ? Colors.white10 : Colors.black12,
                     valueColor: AlwaysStoppedAnimation<Color>(accent),
                   ),
@@ -215,6 +232,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 11,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
@@ -222,6 +240,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 11,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -230,10 +249,13 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                 if (_errorMessage != null) ...<Widget>[
                   const SizedBox(height: 8),
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
-                      color: colorScheme.errorContainer.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(8),
+                      color: colorScheme.errorContainer.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Row(
                       children: <Widget>[
@@ -257,20 +279,21 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
                   widget.updateInfo.title,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Container(
-                  constraints: const BoxConstraints(maxHeight: 200),
-                  padding: const EdgeInsets.all(12),
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(12),
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: SingleChildScrollView(
                     child: _buildChangelogContent(
@@ -287,32 +310,34 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
         ),
         actions: <Widget>[
           if (!_isDownloading) ...<Widget>[
-            TextButton(
-              onPressed: () {
-                AppUpdateService.dismissVersion(widget.updateInfo.version);
-                Navigator.of(context).pop();
-              },
-              child: Text(
+            M3EButton(
+              decoration: const M3EButtonDecoration(
+                haptic: M3EHapticFeedback.light,
+              ),
+              label: Text(
                 'Later',
                 style: TextStyle(
                   color: colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              style: M3EButtonStyle.text,
+              size: M3EButtonSize.sm,
+              onPressed: () {
+                AppUpdateService.dismissVersion(widget.updateInfo.version);
+                Navigator.of(context).pop();
+              },
             ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: accent.computeLuminance() > 0.5
-                    ? Colors.black
-                    : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+            const SizedBox(width: 8),
+            M3EButton(
+              decoration: const M3EButtonDecoration(
+                haptic: M3EHapticFeedback.light,
               ),
-              onPressed: _startDownload,
               icon: const Icon(Icons.download_rounded, size: 18),
               label: Text(_errorMessage != null ? 'Retry' : 'Update Now'),
+              style: M3EButtonStyle.filled,
+              size: M3EButtonSize.sm,
+              onPressed: _startDownload,
             ),
           ],
         ],
