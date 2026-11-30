@@ -19,7 +19,16 @@ set -e
 # ==============================================================================
 
 # Ensure Flutter is in PATH
-export PATH="$PATH:/Users/mkx/flutter/bin:/usr/local/bin:/opt/homebrew/bin"
+export PATH="$PATH:/c/Users/lenovo/flutter/bin:/Users/mkx/flutter/bin:/usr/local/bin:/opt/homebrew/bin"
+
+# Cross-platform in-place sed helper
+sedi() {
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    sed -i '' "$@"
+  else
+    sed -i "$@"
+  fi
+}
 
 # ANSI Color Codes
 BOLD="\033[1m"
@@ -74,21 +83,21 @@ if [ -n "$INPUT_VERSION" ]; then
   echo -e "${MAGENTA}${BOLD}⚙️  [1/4] Bumping Project Version to ${FULL_VERSION}...${RESET}"
 
   # 1. Update pubspec.yaml
-  sed -i '' "s/^version: .*/version: ${FULL_VERSION}/" pubspec.yaml
+  sedi "s/^version: .*/version: ${FULL_VERSION}/" pubspec.yaml
   echo -e "   ${GREEN}✓${RESET} pubspec.yaml -> ${BOLD}${FULL_VERSION}${RESET}"
 
   # 2. Update lib/core/update/app_update_service.dart
   UPDATE_SERVICE="lib/core/update/app_update_service.dart"
   if [ -f "$UPDATE_SERVICE" ]; then
-    sed -i '' "s/static const String currentAppVersion = '[^']*';/static const String currentAppVersion = '${VERSION_NAME}';/" "$UPDATE_SERVICE"
+    sedi "s/static const String currentAppVersion = '[^']*';/static const String currentAppVersion = '${VERSION_NAME}';/" "$UPDATE_SERVICE"
     echo -e "   ${GREEN}✓${RESET} AppUpdateService -> ${BOLD}${VERSION_NAME}${RESET}"
   fi
 
   # 3. Update android/app/src/main/kotlin/com/mkx/google_music/MainActivity.kt
   MAIN_ACTIVITY="android/app/src/main/kotlin/com/mkx/google_music/MainActivity.kt"
   if [ -f "$MAIN_ACTIVITY" ]; then
-    sed -i '' "s/pInfo\.versionName ?: \"[^\"]*\"/pInfo.versionName ?: \"${VERSION_NAME}\"/" "$MAIN_ACTIVITY"
-    sed -i '' "s/result\.success(\"[^\"]*\")/result.success(\"${VERSION_NAME}\")/" "$MAIN_ACTIVITY"
+    sedi "s/pInfo\.versionName ?: \"[^\"]*\"/pInfo.versionName ?: \"${VERSION_NAME}\"/" "$MAIN_ACTIVITY"
+    sedi "s/result\.success(\"[^\"]*\")/result.success(\"${VERSION_NAME}\")/" "$MAIN_ACTIVITY"
     echo -e "   ${GREEN}✓${RESET} MainActivity.kt -> ${BOLD}${VERSION_NAME}${RESET}"
   fi
 
@@ -96,12 +105,12 @@ if [ -n "$INPUT_VERSION" ]; then
   LOCAL_PROPERTIES="android/local.properties"
   if [ -f "$LOCAL_PROPERTIES" ]; then
     if grep -q "^flutter.versionName=" "$LOCAL_PROPERTIES"; then
-      sed -i '' "s/^flutter\.versionName=.*/flutter.versionName=${VERSION_NAME}/" "$LOCAL_PROPERTIES"
+      sedi "s/^flutter\.versionName=.*/flutter.versionName=${VERSION_NAME}/" "$LOCAL_PROPERTIES"
     else
       echo "flutter.versionName=${VERSION_NAME}" >> "$LOCAL_PROPERTIES"
     fi
     if grep -q "^flutter.versionCode=" "$LOCAL_PROPERTIES"; then
-      sed -i '' "s/^flutter\.versionCode=.*/flutter.versionCode=${BUILD_NUMBER}/" "$LOCAL_PROPERTIES"
+      sedi "s/^flutter\.versionCode=.*/flutter.versionCode=${BUILD_NUMBER}/" "$LOCAL_PROPERTIES"
     else
       echo "flutter.versionCode=${BUILD_NUMBER}" >> "$LOCAL_PROPERTIES"
     fi
@@ -143,7 +152,7 @@ flutter build apk --release --android-skip-build-dependency-validation
 
 if [ -f "build/app/outputs/flutter-apk/app-release.apk" ]; then
   cp build/app/outputs/flutter-apk/app-release.apk "$APK_OUTPUT"
-  rm -f ./google_music.apk
+  cp build/app/outputs/flutter-apk/app-release.apk ./google_music.apk
   APK_SIZE=$(ls -lh "$APK_OUTPUT" | awk '{print $5}')
   echo -e "${GREEN}✓ Android APK built successfully: ${BOLD}${APK_OUTPUT}${RESET} (${APK_SIZE})\n"
 else
@@ -154,18 +163,22 @@ fi
 # ------------------------------------------------------------------------------
 # STEP 4: macOS RELEASE DMG BUILD
 # ------------------------------------------------------------------------------
-echo -e "${BLUE}${BOLD}🍏 [4/4] Building macOS Release DMG...${RESET}"
-flutter build macos --release
+if [[ "$OSTYPE" == "darwin"* ]]; then
+  echo -e "${BLUE}${BOLD}🍏 [4/4] Building macOS Release DMG...${RESET}"
+  flutter build macos --release
 
-MACOS_APP_PATH="build/macos/Build/Products/Release/Google Music.app"
-if [ -d "$MACOS_APP_PATH" ]; then
-  rm -f "$DMG_OUTPUT" ./google_music.dmg
-  hdiutil create -volname "Google Music" -srcfolder "$MACOS_APP_PATH" -ov -format UDZO "$DMG_OUTPUT" > /dev/null 2>&1
-  DMG_SIZE=$(ls -lh "$DMG_OUTPUT" | awk '{print $5}')
-  echo -e "${GREEN}✓ macOS DMG packaged successfully: ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})\n"
+  MACOS_APP_PATH="build/macos/Build/Products/Release/Google Music.app"
+  if [ -d "$MACOS_APP_PATH" ]; then
+    rm -f "$DMG_OUTPUT" ./google_music.dmg
+    hdiutil create -volname "Google Music" -srcfolder "$MACOS_APP_PATH" -ov -format UDZO "$DMG_OUTPUT" > /dev/null 2>&1
+    DMG_SIZE=$(ls -lh "$DMG_OUTPUT" | awk '{print $5}')
+    echo -e "${GREEN}✓ macOS DMG packaged successfully: ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})\n"
+  else
+    echo -e "${RED}❌ macOS build failed to produce .app bundle.${RESET}"
+    exit 1
+  fi
 else
-  echo -e "${RED}❌ macOS build failed to produce .app bundle.${RESET}"
-  exit 1
+  echo -e "${DIM}🍏 [4/4] Skipping macOS DMG build (only available on macOS host)${RESET}\n"
 fi
 
 # ------------------------------------------------------------------------------
@@ -188,7 +201,9 @@ echo -e "${BOLD}Git Branch     :${RESET} ${CYAN}$(git branch --show-current)${RE
 echo ""
 echo -e "${BOLD}Generated Artifacts:${RESET}"
 echo -e "  📦 Android APK : ${BOLD}${APK_OUTPUT}${RESET} (${APK_SIZE})"
-echo -e "  💿 macOS DMG   : ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})"
+if [ -f "$DMG_OUTPUT" ]; then
+  echo -e "  💿 macOS DMG   : ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})"
+fi
 echo ""
 
 # Quick GitHub release tip
