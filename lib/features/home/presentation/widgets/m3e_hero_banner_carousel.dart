@@ -40,10 +40,7 @@ class M3EHeroBannerCarousel extends StatefulWidget {
 }
 
 class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
-  /// Start in the middle of the cyclic range to allow infinite swiping both left and right.
-  late final M3ECarouselController _controller = M3ECarouselController(
-    initialItem: 500,
-  );
+  late final M3ECarouselController _controller = M3ECarouselController();
 
   Timer? _autoPlayTimer;
   bool _isUserInteracting = false;
@@ -60,7 +57,15 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     _autoPlayTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted || _isUserInteracting || widget.songs.isEmpty) return;
       if (_controller.hasClients) {
-        _controller.next();
+        final current = _controller.currentItem;
+        final total = widget.songs.take(15).length;
+        if (total > 0) {
+          if (current >= total - 1) {
+            _controller.animateToItem(0);
+          } else {
+            _controller.next();
+          }
+        }
       }
     });
   }
@@ -105,12 +110,9 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
         ? Colors.black87
         : Colors.white;
 
-    final baseSongs = widget.songs.take(15).toList();
-    if (baseSongs.isEmpty) return const SizedBox.shrink();
+    final displaySongs = widget.songs.take(15).toList();
+    if (displaySongs.isEmpty) return const SizedBox.shrink();
 
-    /// Create a virtually infinite cyclic sequence (100 repetitions) so users can swipe endlessly.
-    const int repetitionCount = 100;
-    final int totalVirtualItems = baseSongs.length * repetitionCount;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final double carouselHeight = isDesktop
         ? 340
@@ -126,7 +128,7 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
           data: M3ETheme.of(context).copyWith(
             carouselTheme: M3ETheme.of(context).carouselTheme.copyWith(
               smallMinWidth: 12,
-              smallMaxWidth: 28,
+              smallMaxWidth: 18,
               itemGap: 6,
               itemPadding: const EdgeInsets.symmetric(horizontal: 3),
             ),
@@ -142,17 +144,14 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
             haptic: M3EHapticFeedback.light,
             childElementBorderRadius: 12,
             scrollAnimationDuration: 400,
-            children: List<M3ECarouselItem>.generate(totalVirtualItems, (
-              int index,
-            ) {
-              final song = baseSongs[index % baseSongs.length];
+            children: displaySongs.map((song) {
               final isCurrentActiveTrack =
                   widget.currentPlayingSong?.id == song.id;
               final isCurrentPlaying = isCurrentActiveTrack && widget.isPlaying;
               return M3ECarouselItem(
                 onTap: () {
                   M3EHaptics.trigger(M3EHapticFeedback.light);
-                  widget.onPlay(song, baseSongs);
+                  widget.onPlay(song, displaySongs);
                 },
                 image: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
@@ -353,7 +352,7 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                   ),
                 ),
               );
-            }),
+            }).toList(),
           ),
         ),
       ),

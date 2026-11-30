@@ -191,110 +191,118 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.90,
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: <Widget>[
-            const SizedBox(height: 12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          switch (widget.sheetType) {
-                            PlayerSheetType.upNext => 'Up Next',
-                            PlayerSheetType.lyrics => 'Lyrics',
-                            PlayerSheetType.related => 'Related',
-                          },
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        if (currentSong != null)
-                          Text(
-                            switch (widget.sheetType) {
-                              PlayerSheetType.upNext =>
-                                '${controller.queue.length} songs in queue',
-                              PlayerSheetType.lyrics =>
-                                '${currentSong.title} • ${currentSong.artist}',
-                              PlayerSheetType.related =>
-                                'More from ${currentSong.artist}',
-                            },
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                              fontSize: 11,
+    return DraggableScrollableSheet(
+      initialChildSize: 0.60,
+      minChildSize: 0.35,
+      maxChildSize: 0.94,
+      snap: true,
+      snapSizes: const <double>[0.60, 0.60],
+      builder: (BuildContext context, ScrollController sheetScrollController) {
+        return Container(
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainer,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: <Widget>[
+                const SizedBox(height: 12),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              switch (widget.sheetType) {
+                                PlayerSheetType.upNext => 'Up Next',
+                                PlayerSheetType.lyrics => 'Lyrics',
+                                PlayerSheetType.related => 'Related',
+                              },
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
+                            if (currentSong != null)
+                              Text(
+                                switch (widget.sheetType) {
+                                  PlayerSheetType.upNext =>
+                                    '${controller.queue.length} songs in queue',
+                                  PlayerSheetType.lyrics =>
+                                    '${currentSong.title} • ${currentSong.artist}',
+                                  PlayerSheetType.related =>
+                                    'More from ${currentSong.artist}',
+                                },
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                  fontSize: 11,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      M3EIconButton(
+                        variant: M3EIconButtonVariant.standard,
+                        haptic: M3EHapticFeedback.light,
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 28,
+                        ),
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
                   ),
-                  M3EIconButton(
-                    variant: M3EIconButtonVariant.standard,
-                    haptic: M3EHapticFeedback.light,
-                    icon: const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 28,
+                ),
+                Divider(
+                  height: 1,
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+                Expanded(
+                  child: switch (widget.sheetType) {
+                    PlayerSheetType.upNext => _buildQueueTab(
+                      context,
+                      controller,
+                      theme,
+                      colorScheme,
                     ),
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            Divider(
-              height: 1,
-              color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-            Expanded(
-              child: switch (widget.sheetType) {
-                PlayerSheetType.upNext => _buildQueueTab(
-                  context,
-                  controller,
-                  theme,
-                  colorScheme,
+                    PlayerSheetType.lyrics => _buildLyricsTab(
+                      context,
+                      controller,
+                      theme,
+                      colorScheme,
+                      currentSong,
+                    ),
+                    PlayerSheetType.related => _buildRelatedTab(
+                      context,
+                      controller,
+                      theme,
+                      colorScheme,
+                      currentSong,
+                    ),
+                  },
                 ),
-                PlayerSheetType.lyrics => _buildLyricsTab(
-                  context,
-                  controller,
-                  theme,
-                  colorScheme,
-                  currentSong,
-                ),
-                PlayerSheetType.related => _buildRelatedTab(
-                  context,
-                  controller,
-                  theme,
-                  colorScheme,
-                  currentSong,
-                ),
-              },
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
