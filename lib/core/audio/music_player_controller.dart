@@ -900,7 +900,10 @@ class MusicPlayerController extends ChangeNotifier {
         final localPath = offlineService.getLocalAudioPath(song.id);
         if (localPath != null && File(localPath).existsSync()) {
           try {
-            final audioSource = ja.AudioSource.file(localPath);
+            final audioSource = ja.AudioSource.uri(
+              Uri.file(localPath),
+              tag: song,
+            );
             await _player.setAudioSource(
               audioSource,
               preload: true,
@@ -908,7 +911,9 @@ class MusicPlayerController extends ChangeNotifier {
             );
             loadedSuccessfully = true;
           } catch (offlineErr) {
-            debugPrint('[MusicPlayer] Local file playback failed: $offlineErr');
+            // Silently fall back to streaming without cluttering the debug console
+            // If offline playback fails (e.g. invalid/corrupt audio container or OS permission)
+            offlineService.removeDownload(song.id).ignore();
           }
         }
       }

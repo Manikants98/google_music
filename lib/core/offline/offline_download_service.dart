@@ -135,7 +135,19 @@ class OfflineDownloadService extends ChangeNotifier {
   /// Returns absolute filesystem path to the downloaded audio file, or null if uninitialized.
   String? getLocalAudioPath(String songId) {
     if (_storageDir == null) return null;
-    return '${_storageDir!.path}/$songId.audio';
+    final m4aPath = '${_storageDir!.path}/$songId.m4a';
+    final legacyPath = '${_storageDir!.path}/$songId.audio';
+
+    // Auto-migrate legacy .audio files to standard .m4a container so AVPlayer/MediaCodec recognize the format
+    if (!File(m4aPath).existsSync() && File(legacyPath).existsSync()) {
+      try {
+        File(legacyPath).renameSync(m4aPath);
+      } catch (_) {
+        return legacyPath;
+      }
+    }
+
+    return m4aPath;
   }
 
   /// Downloads an audio stream for [song] and registers it for offline playback.
@@ -330,6 +342,12 @@ class OfflineDownloadService extends ChangeNotifier {
           await file.delete();
         }
       }
+      if (_storageDir != null) {
+        final legacyFile = File('${_storageDir!.path}/$songId.audio');
+        if (await legacyFile.exists()) {
+          await legacyFile.delete();
+        }
+      }
 
       _downloadedSongs.remove(songId);
       _downloadProgress.remove(songId);
@@ -506,7 +524,10 @@ class OfflineDownloadService extends ChangeNotifier {
       var bytes = 0;
       final entities = await _storageDir!.list().toList();
       for (final entity in entities) {
-        if (entity is File && entity.path.endsWith('.audio')) {
+        if (entity is File &&
+            (entity.path.endsWith('.m4a') ||
+             entity.path.endsWith('.audio') ||
+             entity.path.endsWith('.mp3'))) {
           bytes += await entity.length();
         }
       }
