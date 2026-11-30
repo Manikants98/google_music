@@ -69,7 +69,7 @@ class NowPlayingSheet extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          // 🌊 Player Background: Apple Music Liquid Mesh Canvas vs Classic Gradient
+          /// Player Background: Apple Music Liquid Mesh Canvas vs Classic Gradient
           if (controller.isLiquidMeshEnabled)
             Positioned.fill(
               child: LiquidMeshBackground(

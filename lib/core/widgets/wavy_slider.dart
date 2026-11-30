@@ -61,6 +61,13 @@ class _WavySliderState extends State<WavySlider> {
       children: <Widget>[
         M3ETheme(
           data: m3eTheme.copyWith(
+            sliderTheme: m3eTheme.sliderTheme.copyWith(
+              height: 24,
+              trackHeight: 8,
+              handleHeight: 24,
+              trackCornerRadius: 4,
+              waveAmplitude: 4,
+            ),
             colorScheme: m3eTheme.colorScheme.copyWith(
               primary: widget.activeColor,
               secondaryContainer: widget.inactiveColor,
@@ -72,7 +79,7 @@ class _WavySliderState extends State<WavySlider> {
             min: 0.0,
             max: 1.0,
             size: M3ESliderSize.xs,
-            wavelength: 40,
+            wavelength: 32,
             amplitude: widget.isPlaying ? 1.0 : 0.0,
             enabled: totalMs > 0,
             haptic: M3EHapticFeedback.light,
@@ -101,16 +108,16 @@ class _WavySliderState extends State<WavySlider> {
               Text(
                 _formatDuration(Duration(milliseconds: currentMs)),
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               Text(
                 _formatDuration(widget.duration),
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),

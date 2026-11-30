@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/audio/music_player_controller.dart';
+import '../../../core/network/artist_service.dart';
 import '../../../core/widgets/m3e_widgets.dart';
 
 /// Screen presenting user's personal listening statistics, analytics, and music insights.
@@ -52,6 +53,7 @@ class StatsScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: colorScheme.surface,
         elevation: 0,
+        titleSpacing: 1,
         title: Text(
           'Your Activity',
           style: theme.textTheme.headlineSmall?.copyWith(
@@ -189,35 +191,36 @@ class StatsScreen extends StatelessWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: 72,
-                      height: 72,
-                      child:
-                          favArtist.thumbnailUrl != null &&
-                                  favArtist.thumbnailUrl!.isNotEmpty
-                              ? Image.network(
-                                favArtist.thumbnailUrl!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, err, stack) =>
-                                    Container(
-                                  color: colorScheme.surfaceContainerHigh,
-                                  child: Icon(
-                                    Icons.person_rounded,
-                                    color: colorScheme.onSurfaceVariant,
-                                    size: 36,
-                                  ),
-                                ),
-                              )
-                              : Container(
-                                color: colorScheme.surfaceContainerHigh,
-                                child: Icon(
-                                  Icons.person_rounded,
-                                  color: colorScheme.onSurfaceVariant,
-                                  size: 36,
-                                ),
-                              ),
+                  Container(
+                    width: 72,
+                    height: 72,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: FutureBuilder<String?>(
+                      future: ArtistService.fetchArtistAvatar(favArtist.name),
+                      builder: (context, snapshot) {
+                        final avatarUrl =
+                            snapshot.data ?? favArtist.thumbnailUrl;
+                        if (avatarUrl != null && avatarUrl.isNotEmpty) {
+                          return Image.network(
+                            avatarUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, err, stack) => Icon(
+                              Icons.person_rounded,
+                              color: colorScheme.onSurfaceVariant,
+                              size: 36,
+                            ),
+                          );
+                        }
+                        return Icon(
+                          Icons.person_rounded,
+                          color: colorScheme.onSurfaceVariant,
+                          size: 36,
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -362,7 +365,7 @@ class StatsScreen extends StatelessWidget {
                       M3EAlbumArt(
                         imageUrl: song.thumbnailUrl,
                         size: 44,
-                        radius: 6,
+                        radius: 12,
                         elevation: 1,
                       ),
                       const SizedBox(width: 12),
@@ -400,7 +403,7 @@ class StatsScreen extends StatelessWidget {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.12),
+                            color: colorScheme.surfaceContainerHigh,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -461,29 +464,38 @@ class StatsScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: 44,
+                        height: 44,
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           color: colorScheme.surfaceContainerHigh,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: artist.thumbnailUrl != null
-                            ? ClipOval(
-                              child: Image.network(
-                                artist.thumbnailUrl!,
+                        child: FutureBuilder<String?>(
+                          future: ArtistService.fetchArtistAvatar(artist.name),
+                          builder: (context, snapshot) {
+                            final avatarUrl =
+                                snapshot.data ?? artist.thumbnailUrl;
+                            if (avatarUrl != null && avatarUrl.isNotEmpty) {
+                              return Image.network(
+                                avatarUrl,
+                                width: 44,
+                                height: 44,
                                 fit: BoxFit.cover,
                                 errorBuilder: (context, err, stack) => Icon(
                                   Icons.person_rounded,
                                   color: colorScheme.onSurfaceVariant,
                                   size: 22,
                                 ),
-                              ),
-                            )
-                            : Icon(
+                              );
+                            }
+                            return Icon(
                               Icons.person_rounded,
                               color: colorScheme.onSurfaceVariant,
                               size: 22,
-                            ),
+                            );
+                          },
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -494,24 +506,6 @@ class StatsScreen extends StatelessWidget {
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '${artist.playCount} plays',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),

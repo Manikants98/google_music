@@ -414,48 +414,65 @@ class HomeScreenSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > 850;
+    final double carouselHeight = isDesktop
+        ? 340.0
+        : (screenWidth - 48).clamp(300.0, 360.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: SizedBox(
-            height: 205,
+        /// Hero banner carousel skeleton matching exact dimensions, peeks, and corner radius.
+        SizedBox(
+          height: carouselHeight,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Row(
               children: <Widget>[
+                /// Left peek slice
                 Expanded(
                   flex: 1,
                   child: M3EShimmer(
+                    child: Container(
+                      height: double.infinity,
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest,
+                        borderRadius: const BorderRadius.horizontal(
+                          right: Radius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+
+                /// Main focused square card
+                Expanded(
+                  flex: 14,
+                  child: M3EShimmer(
                     child: M3ESkeletonBox(
                       width: double.infinity,
-                      height: 205,
+                      height: double.infinity,
                       radius: 12,
                       color: colorScheme.surfaceContainerHighest,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 7,
-                  child: M3EShimmer(
-                    child: M3ESkeletonBox(
-                      width: double.infinity,
-                      height: 205,
-                      radius: 12,
-                      color: colorScheme.surfaceContainerHighest,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
+
+                /// Right peek slice
                 Expanded(
                   flex: 1,
                   child: M3EShimmer(
-                    child: M3ESkeletonBox(
-                      width: double.infinity,
-                      height: 205,
-                      radius: 12,
-                      color: colorScheme.surfaceContainerHighest,
+                    child: Container(
+                      height: double.infinity,
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest,
+                        borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(12),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -463,31 +480,53 @@ class HomeScreenSkeleton extends StatelessWidget {
             ),
           ),
         ),
+
+        /// Section header skeleton: Eyebrow + Title + Play all button
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-          child: M3EShimmer(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                M3ESkeletonBox(
-                  width: 110,
-                  height: 11,
-                  radius: 3,
-                  color: colorScheme.surfaceContainerHigh,
+          padding: EdgeInsets.fromLTRB(
+            isDesktop ? 24 : 12,
+            16,
+            isDesktop ? 24 : 12,
+            10,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              M3EShimmer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    M3ESkeletonBox(
+                      width: 70,
+                      height: 10,
+                      radius: 3,
+                      color: colorScheme.surfaceContainerHigh,
+                    ),
+                    const SizedBox(height: 6),
+                    M3ESkeletonBox(
+                      width: 140,
+                      height: 20,
+                      radius: 4,
+                      color: colorScheme.surfaceContainerHighest,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                M3ESkeletonBox(
-                  width: 150,
-                  height: 22,
-                  radius: 4,
+              ),
+              M3EShimmer(
+                child: M3ESkeletonBox(
+                  width: 80,
+                  height: 32,
+                  radius: 16,
                   color: colorScheme.surfaceContainerHighest,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
+
+        /// Speed dial card list skeleton: 5 items in a rounded container
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
           child: Container(
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerHighest,
@@ -502,9 +541,9 @@ class HomeScreenSkeleton extends StatelessWidget {
                     child: Row(
                       children: <Widget>[
                         M3ESkeletonBox(
-                          width: 42,
-                          height: 42,
-                          radius: 4,
+                          width: 48,
+                          height: 48,
+                          radius: 8,
                           color: colorScheme.surfaceContainerHigh,
                         ),
                         const SizedBox(width: 14),
@@ -520,13 +559,20 @@ class HomeScreenSkeleton extends StatelessWidget {
                               ),
                               const SizedBox(height: 6),
                               M3ESkeletonBox(
-                                width: 100,
+                                width: 110,
                                 height: 11,
                                 radius: 3,
                                 color: colorScheme.surfaceContainerHigh,
                               ),
                             ],
                           ),
+                        ),
+                        const SizedBox(width: 12),
+                        M3ESkeletonBox(
+                          width: 18,
+                          height: 18,
+                          radius: 9,
+                          color: colorScheme.surfaceContainerHigh,
                         ),
                       ],
                     ),
@@ -536,23 +582,44 @@ class HomeScreenSkeleton extends StatelessWidget {
             ),
           ),
         ),
+
+        /// Section header skeleton: Trending in [Language]
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 26, 12, 14),
+          padding: EdgeInsets.fromLTRB(
+            isDesktop ? 24 : 12,
+            24,
+            isDesktop ? 24 : 12,
+            10,
+          ),
           child: M3EShimmer(
-            child: M3ESkeletonBox(
-              width: 160,
-              height: 22,
-              radius: 4,
-              color: colorScheme.surfaceContainerHighest,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                M3ESkeletonBox(
+                  width: 120,
+                  height: 10,
+                  radius: 3,
+                  color: colorScheme.surfaceContainerHigh,
+                ),
+                const SizedBox(height: 6),
+                M3ESkeletonBox(
+                  width: 180,
+                  height: 20,
+                  radius: 4,
+                  color: colorScheme.surfaceContainerHighest,
+                ),
+              ],
             ),
           ),
         ),
+
+        /// Horizontal trending cards row skeleton
         SizedBox(
-          height: 190,
+          height: 200,
           child: M3EShimmer(
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
               itemCount: 4,
               separatorBuilder: (context, index) => const SizedBox(width: 14),
               itemBuilder: (context, index) {

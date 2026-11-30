@@ -1135,7 +1135,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
-                    '★ MOST PLAYED',
+                    'MOST PLAYED',
                     style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w800,

@@ -90,7 +90,7 @@ class UpdateCheckJobService : JobService() {
             val builder = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_download_notification)
                 .setColor(0xFFFF4E4E.toInt())
-                .setContentTitle("🎵 New Update Available: v$cleanVer")
+                .setContentTitle("New Update Available: v$cleanVer")
                 .setContentText("Tap to review changes and install the new update")
                 .setStyle(
                     NotificationCompat.BigTextStyle()

@@ -44,14 +44,7 @@ class AppUpdateService {
   static Future<void> showSystemNotification({
     required String version,
     required String title,
-  }) async {
-    try {
-      await _channel.invokeMethod('showUpdateNotification', <String, Object>{
-        'version': version,
-        'title': title,
-      });
-    } catch (_) {}
-  }
+  }) async {}
 
   /// Retrieves the active version name from Android package manager or cached fallback.
   static Future<String> getAppVersion() async {
@@ -140,10 +133,9 @@ class AppUpdateService {
                 assets.any(
                   (a) =>
                       a is Map<String, dynamic> &&
-                      (a['name'] ?? '')
-                          .toString()
-                          .toLowerCase()
-                          .endsWith('.apk'),
+                      (a['name'] ?? '').toString().toLowerCase().endsWith(
+                        '.apk',
+                      ),
                 )) {
               releaseData = item;
               break;
@@ -163,7 +155,8 @@ class AppUpdateService {
       final body =
           (releaseData['body'] ?? 'Performance improvements and bug fixes.')
               .toString();
-      final isPrerelease = releaseData['prerelease'] == true ||
+      final isPrerelease =
+          releaseData['prerelease'] == true ||
           tagName.toLowerCase().contains('beta');
       final rawPublished = releaseData['published_at']?.toString();
       final publishedAt = rawPublished != null
@@ -298,10 +291,7 @@ class AppUpdateService {
       if (_lastNotifiedVersion != update.version) {
         _lastNotifiedVersion = update.version;
         unawaited(
-          showSystemNotification(
-            version: update.version,
-            title: update.title,
-          ),
+          showSystemNotification(version: update.version, title: update.title),
         );
       }
       if (!manual && _dismissedVersion == update.version) {

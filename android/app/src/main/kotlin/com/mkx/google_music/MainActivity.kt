@@ -25,7 +25,6 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         createNotificationChannel()
-        UpdateCheckJobService.schedulePeriodicCheck(applicationContext)
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         methodChannel = channel
@@ -187,9 +186,6 @@ class MainActivity : AudioServiceActivity() {
                     }
                 }
                 "showUpdateNotification" -> {
-                    val version = call.argument<String>("version") ?: ""
-                    val title = call.argument<String>("title") ?: "New Update Available"
-                    UpdateCheckJobService.showNotificationDirect(this, version, title)
                     result.success(true)
                 }
                 else -> result.notImplemented()

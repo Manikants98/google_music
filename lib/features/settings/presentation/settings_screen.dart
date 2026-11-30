@@ -222,8 +222,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               _SettingsItem(
                 icon: Icons.waves_rounded,
-                title: 'Fluid Animated Background',
-                subtitle: 'Flowing organic liquid mesh canvas in Now Playing',
+                title: 'Liquid Background',
+                subtitle: 'Dynamic fluid mesh in player',
                 trailing: Switch(
                   value: controller.isLiquidMeshEnabled,
                   activeThumbColor: accent,
@@ -245,14 +245,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             items: <_SettingsItem>[
               _SettingsItem(
                 icon: Icons.auto_graph_rounded,
-                title: 'Listening Stats',
-                subtitle:
-                    'View your total listening time, top artists & music recap',
-                trailing: Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 14,
-                  color: colorScheme.onSurfaceVariant,
-                ),
+                title: 'Your Activity',
+                subtitle: 'View your total listening time & top artists',
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -273,8 +267,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             items: <_SettingsItem>[
               _SettingsItem(
                 icon: Icons.all_inclusive_rounded,
-                title: 'Autoplay Continuous Music',
-                subtitle: 'Queue similar tracks from YouTube Music when playback finishes',
+                title: 'Continuous Autoplay',
+                subtitle: 'Play similar tracks when queue ends',
                 trailing: Switch(
                   value: controller.isAutoplayEnabled,
                   activeThumbColor: accent,
@@ -340,13 +334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
                     ],
-                    Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
                   ],
                 ),
                 onTap: () => SleepTimerSheet.show(context),
@@ -376,9 +364,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingsItem(
                 icon: Icons.cached_rounded,
                 title: 'Clear Audio Cache',
-                subtitle: 'Frees temporary stream memory and reloads tracks',
+                subtitle: 'Frees temporary stream memory',
                 trailing: Icon(
-                  Icons.cleaning_services_rounded,
+                  Icons.delete_outline_rounded,
                   size: 20,
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -386,7 +374,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               _SettingsItem(
                 icon: Icons.download_for_offline_rounded,
-                title: 'Clear All Downloads',
+                title: 'Clear Downloads',
                 subtitle:
                     '${controller.downloadedSongs.length} songs saved (${controller.offlineService.formattedStorageUsed})',
                 trailing: Icon(
@@ -394,7 +382,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   size: 20,
                   color: colorScheme.onSurfaceVariant,
                 ),
-                onTap: () => _confirmClearAllDownloads(context, controller),
+                onTap: () => _confirmClearDownloads(context, controller),
               ),
             ],
           ),
@@ -409,14 +397,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingsItem(
                 icon: Icons.music_note_rounded,
                 title: 'Google Music',
-                subtitle: 'Material 3 Expressive Audio Player',
-                trailing: Text(
-                  'v${AppUpdateService.currentAppVersion}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                subtitle: 'Designed & Crafted by Mani Kant Sharma',
+
                 onTap: () => _handleVersionTap(context, controller),
               ),
               _SettingsItem(
@@ -425,11 +407,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: controller.isBetaChannelEnabled
                     ? 'Current: v${AppUpdateService.currentAppVersion} • Beta Channel'
                     : 'Current version: v${AppUpdateService.currentAppVersion}',
-                trailing: Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 14,
-                  color: colorScheme.onSurfaceVariant,
-                ),
+
                 onTap: () => AppUpdateService.checkAndPrompt(
                   context,
                   manual: true,
@@ -440,36 +418,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.code_rounded,
                 title: 'Developer',
                 subtitle: 'Mani Kant Sharma',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'AUTHOR',
-                        style: TextStyle(
-                          color: accent,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 10,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.open_in_new_rounded,
-                      size: 15,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ],
-                ),
                 onTap: () => DownloadNotificationService.openUrl(
                   'https://github.com/Manikants98',
                 ),
@@ -524,26 +472,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            'Designed & Developed by ',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          Text(
-                            'Mani Kant Sharma',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: accent,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
                       Text(
                         'Google Music • MKX Edition',
                         style: theme.textTheme.labelSmall?.copyWith(
@@ -843,7 +771,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Displays interactive modal bottom sheet to select audio streaming quality preference.
-  void _showAudioQualityModal(BuildContext context, MusicPlayerController controller) {
+  void _showAudioQualityModal(
+    BuildContext context,
+    MusicPlayerController controller,
+  ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final accent = controller.dynamicAccentColor;
@@ -911,7 +842,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ScaffoldMessenger.of(context).hideCurrentSnackBar();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: const Text('Audio quality set to High Fidelity (256 kbps)'),
+                        content: const Text(
+                          'Audio quality set to High Fidelity (256 kbps)',
+                        ),
                         duration: const Duration(seconds: 2),
                         behavior: SnackBarBehavior.floating,
                         shape: RoundedRectangleBorder(
@@ -938,7 +871,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ScaffoldMessenger.of(context).hideCurrentSnackBar();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: const Text('Audio quality set to Standard (128–160 kbps)'),
+                        content: const Text(
+                          'Audio quality set to Standard (128–160 kbps)',
+                        ),
                         duration: const Duration(seconds: 2),
                         behavior: SnackBarBehavior.floating,
                         shape: RoundedRectangleBorder(
@@ -965,7 +900,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ScaffoldMessenger.of(context).hideCurrentSnackBar();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: const Text('Audio quality set to Data Saver (48–96 kbps)'),
+                        content: const Text(
+                          'Audio quality set to Data Saver (48–96 kbps)',
+                        ),
                         duration: const Duration(seconds: 2),
                         behavior: SnackBarBehavior.floating,
                         shape: RoundedRectangleBorder(
@@ -1037,7 +974,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: selected
                               ? accent.withValues(alpha: 0.18)
@@ -1047,7 +987,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Text(
                           quality.badge,
                           style: TextStyle(
-                            color: selected ? accent : colorScheme.onSurfaceVariant,
+                            color: selected
+                                ? accent
+                                : colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w800,
                             fontSize: 10,
                             letterSpacing: 0.4,
@@ -1066,8 +1008,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-            if (selected)
-              Icon(Icons.check_circle_rounded, color: accent, size: 20),
           ],
         ),
       ),
@@ -1084,8 +1024,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final accent = controller.dynamicAccentColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
@@ -1166,8 +1107,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final accent = controller.dynamicAccentColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
@@ -1239,7 +1181,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Shows confirmation alert dialog before wiping offline downloads.
-  void _confirmClearAllDownloads(
+  void _confirmClearDownloads(
     BuildContext context,
     MusicPlayerController controller,
   ) {
@@ -1259,8 +1201,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final colorScheme = theme.colorScheme;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,

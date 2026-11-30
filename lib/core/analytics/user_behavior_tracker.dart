@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../network/artist_service.dart';
 import '../../models/song_model.dart';
 
 /// Tracks user interaction signals, dwell duration, and engagement metrics (similar to Instagram feed algorithms).
@@ -396,8 +397,10 @@ class UserBehaviorTracker {
   int get uniqueArtistsCount {
     final artists = <String>{};
     for (final song in _playedSongModels.values) {
-      final name = song.artist.trim();
-      if (name.isNotEmpty) artists.add(name);
+      final individualArtists = ArtistService.parseIndividualArtists(song.artist);
+      for (final name in individualArtists) {
+        if (name.isNotEmpty) artists.add(name);
+      }
     }
     return artists.length;
   }
@@ -411,15 +414,17 @@ class UserBehaviorTracker {
     final Map<String, String> artistThumbs = <String, String>{};
 
     for (final song in _playedSongModels.values) {
-      final artist = song.artist.trim();
-      if (artist.isEmpty) continue;
+      final individualArtists = ArtistService.parseIndividualArtists(song.artist);
+      if (individualArtists.isEmpty) continue;
       final plays = _songPlayCounts[song.id] ?? 1;
       final dwell = _songDwellTime[song.id] ?? 0;
 
-      artistPlays[artist] = (artistPlays[artist] ?? 0) + plays;
-      artistDwell[artist] = (artistDwell[artist] ?? 0) + dwell;
-      if (song.thumbnailUrl.isNotEmpty && !artistThumbs.containsKey(artist)) {
-        artistThumbs[artist] = song.thumbnailUrl;
+      for (final artist in individualArtists) {
+        artistPlays[artist] = (artistPlays[artist] ?? 0) + plays;
+        artistDwell[artist] = (artistDwell[artist] ?? 0) + dwell;
+        if (song.thumbnailUrl.isNotEmpty && !artistThumbs.containsKey(artist)) {
+          artistThumbs[artist] = song.thumbnailUrl;
+        }
       }
     }
 
@@ -443,12 +448,15 @@ class UserBehaviorTracker {
     final Map<String, String> artistThumbs = <String, String>{};
 
     for (final song in _playedSongModels.values) {
-      final artist = song.artist.trim();
-      if (artist.isEmpty) continue;
+      final individualArtists = ArtistService.parseIndividualArtists(song.artist);
+      if (individualArtists.isEmpty) continue;
       final plays = _songPlayCounts[song.id] ?? 1;
-      artistPlays[artist] = (artistPlays[artist] ?? 0) + plays;
-      if (song.thumbnailUrl.isNotEmpty && !artistThumbs.containsKey(artist)) {
-        artistThumbs[artist] = song.thumbnailUrl;
+
+      for (final artist in individualArtists) {
+        artistPlays[artist] = (artistPlays[artist] ?? 0) + plays;
+        if (song.thumbnailUrl.isNotEmpty && !artistThumbs.containsKey(artist)) {
+          artistThumbs[artist] = song.thumbnailUrl;
+        }
       }
     }
 
