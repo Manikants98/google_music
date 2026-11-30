@@ -618,6 +618,11 @@ class MusicPlayerController extends ChangeNotifier {
           _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
           _syncAudioNotification();
           notifyListeners();
+        } else if (state.processingState == ja.ProcessingState.idle &&
+            _currentSong != null) {
+          _status = PlayerStatus.loading;
+          _syncAudioNotification();
+          notifyListeners();
         }
         return;
       }
@@ -936,11 +941,13 @@ class MusicPlayerController extends ChangeNotifier {
                 'Referer': 'https://www.youtube.com/',
               },
             );
-            await _player.setAudioSource(
-              audioSource,
-              preload: true,
-              initialPosition: initialPosition,
-            );
+            await _player
+                .setAudioSource(
+                  audioSource,
+                  preload: true,
+                  initialPosition: initialPosition,
+                )
+                .timeout(const Duration(seconds: 8));
             song.audioStreamUrl = candidateUrl;
             loadedSuccessfully = true;
             break;
@@ -972,11 +979,13 @@ class MusicPlayerController extends ChangeNotifier {
                 'Referer': 'https://www.youtube.com/',
               },
             );
-            await _player.setAudioSource(
-              freshSource,
-              preload: true,
-              initialPosition: initialPosition,
-            );
+            await _player
+                .setAudioSource(
+                  freshSource,
+                  preload: true,
+                  initialPosition: initialPosition,
+                )
+                .timeout(const Duration(seconds: 8));
             song.audioStreamUrl = freshUrl;
             loadedSuccessfully = true;
             break;
@@ -1384,11 +1393,15 @@ class MusicPlayerController extends ChangeNotifier {
         break;
     }
 
+    final bool isActuallyPlaying =
+        _status == PlayerStatus.playing && _player.playing;
+
     audioHandler!.updateState(
-      isPlaying: _status == PlayerStatus.playing,
+      isPlaying: isActuallyPlaying,
       processingState: processing,
       position: _position,
       bufferedPosition: _bufferedPosition,
+      speed: isActuallyPlaying ? 1.0 : 0.0,
     );
   }
 
