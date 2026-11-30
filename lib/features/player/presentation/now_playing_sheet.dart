@@ -340,20 +340,22 @@ class NowPlayingSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              ValueListenableBuilder<Duration>(
-                valueListenable: controller.positionNotifier,
-                builder: (context, currentPosition, child) {
-                  return WavySlider(
-                    position: currentPosition,
-                    duration: controller.duration,
-                    isPlaying: controller.isPlaying,
-                    activeColor: accent,
-                    inactiveColor: isDark
-                        ? Colors.white.withValues(alpha: 0.18)
-                        : Colors.black.withValues(alpha: 0.08),
-                    onSeek: controller.seek,
-                  );
-                },
+              RepaintBoundary(
+                child: ValueListenableBuilder<Duration>(
+                  valueListenable: controller.positionNotifier,
+                  builder: (context, currentPosition, child) {
+                    return WavySlider(
+                      position: currentPosition,
+                      duration: controller.duration,
+                      isPlaying: controller.isPlaying,
+                      activeColor: accent,
+                      inactiveColor: isDark
+                          ? Colors.white.withValues(alpha: 0.18)
+                          : Colors.black.withValues(alpha: 0.08),
+                      onSeek: controller.seek,
+                    );
+                  },
+                ),
               ),
             ],
           ),
@@ -437,20 +439,22 @@ class NowPlayingSheet extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 28),
-                    ValueListenableBuilder<Duration>(
-                      valueListenable: controller.positionNotifier,
-                      builder: (context, currentPosition, child) {
-                        return WavySlider(
-                          position: currentPosition,
-                          duration: controller.duration,
-                          isPlaying: controller.isPlaying,
-                          activeColor: accent,
-                          inactiveColor: isDark
-                              ? Colors.white.withValues(alpha: 0.18)
-                              : Colors.black.withValues(alpha: 0.08),
-                          onSeek: controller.seek,
-                        );
-                      },
+                    RepaintBoundary(
+                      child: ValueListenableBuilder<Duration>(
+                        valueListenable: controller.positionNotifier,
+                        builder: (context, currentPosition, child) {
+                          return WavySlider(
+                            position: currentPosition,
+                            duration: controller.duration,
+                            isPlaying: controller.isPlaying,
+                            activeColor: accent,
+                            inactiveColor: isDark
+                                ? Colors.white.withValues(alpha: 0.18)
+                                : Colors.black.withValues(alpha: 0.08),
+                            onSeek: controller.seek,
+                          );
+                        },
+                      ),
                     ),
                     const SizedBox(height: 28),
                     _buildControlsRow(controller, accent, isDark, colorScheme),

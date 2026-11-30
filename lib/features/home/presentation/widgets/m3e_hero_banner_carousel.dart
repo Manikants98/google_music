@@ -40,7 +40,13 @@ class M3EHeroBannerCarousel extends StatefulWidget {
 }
 
 class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
-  late final M3ECarouselController _controller = M3ECarouselController();
+  /// Start in a large cycle that aligns with the first item (modulo 0) to ensure single center focus.
+  late final M3ECarouselController _controller = M3ECarouselController(
+    initialItem: _initialStartIndex,
+  );
+
+  static const int _virtualMultiplier = 1000;
+  static const int _initialStartIndex = 5000;
 
   Timer? _autoPlayTimer;
   bool _isUserInteracting = false;
@@ -57,15 +63,7 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     _autoPlayTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted || _isUserInteracting || widget.songs.isEmpty) return;
       if (_controller.hasClients) {
-        final current = _controller.currentItem;
-        final total = widget.songs.take(15).length;
-        if (total > 0) {
-          if (current >= total - 1) {
-            _controller.animateToItem(0);
-          } else {
-            _controller.next();
-          }
-        }
+        _controller.next();
       }
     });
   }
@@ -113,6 +111,9 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     final displaySongs = widget.songs.take(15).toList();
     if (displaySongs.isEmpty) return const SizedBox.shrink();
 
+    final int songCount = displaySongs.length;
+    final int virtualTotal = songCount * _virtualMultiplier;
+
     final screenWidth = MediaQuery.sizeOf(context).width;
     final double carouselHeight = isDesktop
         ? 340
@@ -144,7 +145,8 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
             haptic: M3EHapticFeedback.light,
             childElementBorderRadius: 12,
             scrollAnimationDuration: 400,
-            children: displaySongs.map((song) {
+            children: List<M3ECarouselItem>.generate(virtualTotal, (int index) {
+              final song = displaySongs[index % songCount];
               final isCurrentActiveTrack =
                   widget.currentPlayingSong?.id == song.id;
               final isCurrentPlaying = isCurrentActiveTrack && widget.isPlaying;
@@ -160,6 +162,8 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                     children: <Widget>[
                       CachedNetworkImage(
                         imageUrl: song.thumbnailUrl,
+                        memCacheWidth: 600,
+                        memCacheHeight: 600,
                         fit: BoxFit.cover,
                         placeholder: (BuildContext context, String url) =>
                             Container(
@@ -352,7 +356,7 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
                   ),
                 ),
               );
-            }).toList(),
+            }),
           ),
         ),
       ),

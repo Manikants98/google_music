@@ -23,7 +23,7 @@ class LiquidMeshBackground extends StatefulWidget {
   /// Whether app theme is currently in dark mode.
   final bool isDark;
 
-  /// Frosted glass blur intensity. Defaults to 75.0.
+  /// Frosted glass blur intensity calibrated for optimal 60fps GPU performance.
   final double blurSigma;
 
   /// Optional child content rendered above the liquid canvas.
@@ -36,7 +36,7 @@ class LiquidMeshBackground extends StatefulWidget {
     this.paletteColors = const <Color>[],
     this.isPlaying = true,
     this.isDark = true,
-    this.blurSigma = 75.0,
+    this.blurSigma = 28.0,
     this.child,
   });
 

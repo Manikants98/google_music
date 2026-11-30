@@ -182,6 +182,8 @@ class M3EAlbumArt extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
             child: CachedNetworkImage(
               imageUrl: SongModel.getHighResThumbnail(imageUrl),
+              memCacheWidth: (effectiveWidth * 2).toInt().clamp(80, 500),
+              memCacheHeight: (effectiveHeight * 2).toInt().clamp(80, 500),
               fit: BoxFit.cover,
               placeholder: (context, url) =>
                   _buildPlaceholder(context, effectiveWidth, effectiveHeight),
@@ -192,6 +194,8 @@ class M3EAlbumArt extends StatelessWidget {
                 if (fallbackUrl != url) {
                   return CachedNetworkImage(
                     imageUrl: fallbackUrl,
+                    memCacheWidth: (effectiveWidth * 2).toInt().clamp(80, 500),
+                    memCacheHeight: (effectiveHeight * 2).toInt().clamp(80, 500),
                     fit: BoxFit.cover,
                     placeholder: (context, url) => _buildPlaceholder(
                       context,
