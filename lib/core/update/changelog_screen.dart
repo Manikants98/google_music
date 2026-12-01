@@ -75,10 +75,10 @@ class ChangelogScreen extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 40),
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,7 +134,7 @@ class ChangelogScreen extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         release.title,
-                        style: theme.textTheme.headlineSmall?.copyWith(
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.3,
                         ),
@@ -156,10 +156,10 @@ class ChangelogScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,7 +229,7 @@ class ChangelogScreen extends StatelessWidget {
       }
 
       return Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 6),
+        padding: const EdgeInsets.only(top: 10, bottom: 6),
         child: Text(
           headingText,
           style: theme.textTheme.titleSmall?.copyWith(
@@ -310,10 +310,7 @@ class ChangelogScreen extends StatelessWidget {
         spans.add(
           TextSpan(
             text: token.substring(2, token.length - 2),
-            style: TextStyle(
-              color: boldColor,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(color: boldColor, fontWeight: FontWeight.w600),
           ),
         );
       } else if (token.startsWith('`') && token.endsWith('`')) {
@@ -336,8 +333,6 @@ class ChangelogScreen extends StatelessWidget {
       spans.add(TextSpan(text: text.substring(lastEnd)));
     }
 
-    return Text.rich(
-      TextSpan(style: baseStyle, children: spans),
-    );
+    return Text.rich(TextSpan(style: baseStyle, children: spans));
   }
 }
