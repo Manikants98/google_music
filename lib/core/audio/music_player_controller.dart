@@ -1009,6 +1009,7 @@ class MusicPlayerController extends ChangeNotifier {
       notifyListeners();
       unawaited(ensureAutoplayQueue());
       _prefetchUpcomingStreams();
+      unawaited(_preloadNextOnStandby());
     } catch (e) {
       if (currentSession != _sessionToken) return;
       _status = PlayerStatus.error;
@@ -1145,10 +1146,9 @@ class MusicPlayerController extends ChangeNotifier {
     return null;
   }
 
-  /// Evaluates playback position to preload or trigger Spotify-style equal-power crossfade.
+  /// Evaluates playback position to preload standby audio or trigger equal-power crossfade.
   void _evaluateCrossfadeWindow(Duration pos) {
-    if (_crossfadeSeconds <= 0 ||
-        _sleepTimerEndOfTrack ||
+    if (_sleepTimerEndOfTrack ||
         _loopMode == LoopMode.one ||
         _status != PlayerStatus.playing ||
         _isCrossfading) {
@@ -1156,18 +1156,23 @@ class MusicPlayerController extends ChangeNotifier {
     }
 
     final total = _duration;
-    if (total <= Duration(seconds: _crossfadeSeconds + 4)) {
+    if (total <= const Duration(seconds: 6)) {
       return;
     }
 
     final remainingMs = (total - pos).inMilliseconds;
     if (remainingMs <= 0) return;
 
-    final preloadThresholdMs = (_crossfadeSeconds + 12) * 1000;
+    final preloadThresholdMs = (_crossfadeSeconds + 15) * 1000;
     if (remainingMs <= preloadThresholdMs &&
         !_isPreloadingNext &&
         _preloadedNextSong == null) {
-      unawaited(_preloadNextForCrossfade());
+      unawaited(_preloadNextOnStandby());
+    }
+
+    if (_crossfadeSeconds <= 0 ||
+        total <= Duration(seconds: _crossfadeSeconds + 4)) {
+      return;
     }
 
     final triggerThresholdMs = _crossfadeSeconds * 1000;
@@ -1183,25 +1188,35 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Preloads the upcoming track onto the standby player at zero volume.
-  Future<void> _preloadNextForCrossfade() async {
+  /// Preloads the upcoming track onto the standby player for zero-delay playback.
+  Future<void> _preloadNextOnStandby() async {
+    if (_isCrossfading ||
+        _sleepTimerEndOfTrack ||
+        _loopMode == LoopMode.one ||
+        _status == PlayerStatus.idle ||
+        _status == PlayerStatus.error) {
+      return;
+    }
+
     final nextSong = _peekNextSongForCrossfade();
     if (nextSong == null) return;
+    if (_preloadedNextSong?.id == nextSong.id) return;
+    if (_isPreloadingNext) return;
 
     final token = ++_preloadToken;
     _isPreloadingNext = true;
     try {
       final standby = _standbyPlayer;
       await standby.stop();
-      await standby.setVolume(0.0);
+      await standby.setVolume(1.0);
 
       final loaded = await _loadTrackIntoPlayer(
         targetPlayer: standby,
         song: nextSong,
-        isCancelled: () => token != _preloadToken || _crossfadeSeconds <= 0,
+        isCancelled: () => token != _preloadToken,
       );
 
-      if (token == _preloadToken && loaded && _crossfadeSeconds > 0) {
+      if (token == _preloadToken && loaded) {
         _preloadedNextSong = nextSong;
       }
     } catch (_) {
@@ -1215,27 +1230,8 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Executes an equal-power (cos/sin) crossfade between active and standby players.
-  Future<void> _startCrossfadeTransition(SongModel incomingSong) async {
-    if (_isCrossfading) return;
-    _isCrossfading = true;
-    _preloadedNextSong = null;
-
-    final outgoingPlayer = _activePlayer;
-    final incomingPlayer = _standbyPlayer;
-    final outgoingSong = _currentSong;
-
-    if (outgoingSong != null) {
-      behaviorTracker.recordSongCompleted(outgoingSong);
-    }
-    behaviorTracker.recordSongPlayStart(incomingSong);
-
-    final nextIndex = (_currentIndex + 1 < _queue.length)
-        ? _currentIndex + 1
-        : 0;
-
-    _activePlayer = incomingPlayer;
-    _fadingOutPlayer = outgoingPlayer;
+  /// Updates active song metadata, history, analytics, and notifications for [incomingSong].
+  void _transitionMetadataToSong(SongModel incomingSong, int nextIndex) {
     _currentIndex = nextIndex;
     incomingSong.isLiked = isSongLiked(incomingSong.id);
     _currentSong = incomingSong;
@@ -1265,6 +1261,55 @@ class MusicPlayerController extends ChangeNotifier {
     _syncAudioNotification();
     _extractDynamicColors(incomingSong.thumbnailUrl);
     notifyListeners();
+  }
+
+  /// Instantly swaps to the pre-buffered standby track with zero loading delay.
+  Future<void> _activatePreloadedNext(SongModel incomingSong) async {
+    _preloadedNextSong = null;
+    final outgoingPlayer = _activePlayer;
+    final incomingPlayer = _standbyPlayer;
+
+    behaviorTracker.recordSongPlayStart(incomingSong);
+
+    final nextIndex = (_currentIndex + 1 < _queue.length)
+        ? _currentIndex + 1
+        : 0;
+
+    _activePlayer = incomingPlayer;
+    _transitionMetadataToSong(incomingSong, nextIndex);
+
+    await incomingPlayer.setVolume(1.0);
+    unawaited(incomingPlayer.play());
+    await outgoingPlayer.stop();
+    await outgoingPlayer.setVolume(1.0);
+
+    unawaited(ensureAutoplayQueue());
+    _prefetchUpcomingStreams();
+    unawaited(_preloadNextOnStandby());
+  }
+
+  /// Executes an equal-power (cos/sin) crossfade between active and standby players.
+  Future<void> _startCrossfadeTransition(SongModel incomingSong) async {
+    if (_isCrossfading) return;
+    _isCrossfading = true;
+    _preloadedNextSong = null;
+
+    final outgoingPlayer = _activePlayer;
+    final incomingPlayer = _standbyPlayer;
+    final outgoingSong = _currentSong;
+
+    if (outgoingSong != null) {
+      behaviorTracker.recordSongCompleted(outgoingSong);
+    }
+    behaviorTracker.recordSongPlayStart(incomingSong);
+
+    final nextIndex = (_currentIndex + 1 < _queue.length)
+        ? _currentIndex + 1
+        : 0;
+
+    _activePlayer = incomingPlayer;
+    _fadingOutPlayer = outgoingPlayer;
+    _transitionMetadataToSong(incomingSong, nextIndex);
 
     await incomingPlayer.setVolume(0.0);
     unawaited(incomingPlayer.play());
@@ -1305,16 +1350,22 @@ class MusicPlayerController extends ChangeNotifier {
           await outgoingPlayer.setVolume(1.0);
           unawaited(ensureAutoplayQueue());
           _prefetchUpcomingStreams();
+          unawaited(_preloadNextOnStandby());
         }
       },
     );
   }
 
   /// Cancels any pending preload or active crossfade transition cleanly.
-  Future<void> _cancelCrossfade({bool stopFadingOut = true}) async {
-    _preloadToken++;
-    _isPreloadingNext = false;
-    _preloadedNextSong = null;
+  Future<void> _cancelCrossfade({
+    bool stopFadingOut = true,
+    bool clearPreload = true,
+  }) async {
+    if (clearPreload) {
+      _preloadToken++;
+      _isPreloadingNext = false;
+      _preloadedNextSong = null;
+    }
     _crossfadeTimer?.cancel();
     _crossfadeTimer = null;
 
@@ -1328,7 +1379,7 @@ class MusicPlayerController extends ChangeNotifier {
     if (fading != null && stopFadingOut) {
       await fading.stop();
       await fading.setVolume(1.0);
-    } else if (stopFadingOut) {
+    } else if (stopFadingOut && clearPreload) {
       await _standbyPlayer.stop();
       await _standbyPlayer.setVolume(1.0);
     }
@@ -1370,7 +1421,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Pauses playback.
   Future<void> pause() async {
-    await _cancelCrossfade(stopFadingOut: true);
+    await _cancelCrossfade(stopFadingOut: true, clearPreload: false);
     await _player.pause();
     _status = PlayerStatus.paused;
     _syncAudioNotification();
@@ -1380,7 +1431,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Stops playback completely, resets position, and updates notification.
   Future<void> stop() async {
-    await _cancelCrossfade(stopFadingOut: true);
+    await _cancelCrossfade(stopFadingOut: true, clearPreload: true);
     await _player.stop();
     _status = PlayerStatus.idle;
     _position = Duration.zero;
@@ -1389,9 +1440,22 @@ class MusicPlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Plays next track in queue. Automatically fetches more similar tracks if near the end.
+  /// Plays next track in queue, using pre-buffered standby track for zero-delay transition when ready.
   Future<void> playNext() async {
     if (_queue.isEmpty) return;
+    if (_isCrossfading) {
+      await _cancelCrossfade(stopFadingOut: true, clearPreload: true);
+    }
+
+    final expectedNext = _peekNextSongForCrossfade();
+    if (expectedNext != null && _preloadedNextSong?.id == expectedNext.id) {
+      if (_currentSong != null && _position > Duration.zero) {
+        behaviorTracker.recordSongSkipped(_currentSong!, _position, _duration);
+      }
+      await _activatePreloadedNext(_preloadedNextSong!);
+      return;
+    }
+
     if (_currentIndex + 1 < _queue.length) {
       await playSong(_queue[_currentIndex + 1]);
     } else {
@@ -1422,7 +1486,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Seeks to a specific playback position.
   Future<void> seek(Duration target) async {
-    await _cancelCrossfade(stopFadingOut: true);
+    await _cancelCrossfade(stopFadingOut: true, clearPreload: false);
     _position = target;
     positionNotifier.value = target;
     _syncAudioNotification();
@@ -1670,6 +1734,7 @@ class MusicPlayerController extends ChangeNotifier {
       if (freshTracks.isNotEmpty) {
         _queue.addAll(freshTracks);
         _prefetchUpcomingStreams();
+        unawaited(_preloadNextOnStandby());
       }
     } catch (e) {
       debugPrint('[Autoplay] Failed to fetch similar tracks: $e');
