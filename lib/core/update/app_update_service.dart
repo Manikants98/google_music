@@ -292,6 +292,17 @@ class AppUpdateService {
         }
       }
 
+      if (!includeBeta &&
+          latestForChannel != null &&
+          compareVersions(latestForChannel.version, currentVer) < 0) {
+        for (final info in allReleases) {
+          if (compareVersions(info.version, currentVer) == 0) {
+            latestForChannel = info;
+            break;
+          }
+        }
+      }
+
       final recentReleases = includeBeta
           ? allReleases
           : allReleases.where((r) => !r.isBeta).toList();

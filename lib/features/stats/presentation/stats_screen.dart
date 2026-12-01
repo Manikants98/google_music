@@ -118,7 +118,7 @@ class StatsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'minutes • $clockFormatted ($formattedTime)',
+                      'minutes • $formattedTime',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,

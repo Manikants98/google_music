@@ -19,6 +19,7 @@ import '../network/lyrics_service.dart';
 import '../offline/download_notification_service.dart';
 import '../offline/offline_download_service.dart';
 import '../playlist/playlist_service.dart';
+import '../theme/app_font.dart';
 import '../update/app_update_service.dart';
 import 'audio_quality.dart';
 import 'audio_route_service.dart';
@@ -222,6 +223,9 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Active streaming audio quality preference.
   AudioQuality _audioQuality = AudioQuality.high;
+
+  /// Active application typography family preference.
+  AppFontFamily _appFont = AppFontFamily.plusJakartaSans;
 
   /// Crossfade duration in seconds (0 = Off, up to 12s).
   int _crossfadeSeconds = 0;
@@ -537,6 +541,18 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Active streaming audio quality preference.
   AudioQuality get audioQuality => _audioQuality;
+
+  /// Active application typography family preference.
+  AppFontFamily get appFont => _appFont;
+
+  /// Sets active application typography family and persists choice.
+  void setAppFont(AppFontFamily font) {
+    if (_appFont != font) {
+      _appFont = font;
+      unawaited(_persistSettings());
+      notifyListeners();
+    }
+  }
 
   /// Sets active streaming audio quality preference, syncs to extractor, and persists choice.
   void setAudioQuality(AudioQuality quality) {
@@ -2295,6 +2311,13 @@ class MusicPlayerController extends ChangeNotifier {
         if (crossfade != null) {
           _crossfadeSeconds = crossfade.clamp(0, 12);
         }
+        final fontName = decoded['appFont'] as String?;
+        if (fontName != null) {
+          _appFont = AppFontFamily.values.firstWhere(
+            (AppFontFamily f) => f.name == fontName,
+            orElse: () => AppFontFamily.plusJakartaSans,
+          );
+        }
         final lastSongMap = decoded['lastPlayedSong'] as Map<String, dynamic>?;
         if (lastSongMap != null) {
           final s = SongModel.fromMap(lastSongMap);
@@ -2322,6 +2345,7 @@ class MusicPlayerController extends ChangeNotifier {
       'isDeveloperModeEnabled': _isDeveloperModeEnabled,
       'isBetaChannelEnabled': _isBetaChannelEnabled,
       'audioQuality': _audioQuality.name,
+      'appFont': _appFont.name,
       'crossfadeSeconds': _crossfadeSeconds,
       if (_currentSong != null) ...<String, Object>{
         'lastPlayedSong': _currentSong!.toMap(),

@@ -4,7 +4,6 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -16,6 +15,7 @@ import 'core/audio/tracked_just_audio_platform.dart';
 import 'core/offline/download_notification_service.dart';
 import 'core/offline/offline_download_service.dart';
 import 'core/playlist/playlist_service.dart';
+import 'core/theme/app_font.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/library/presentation/library_screen.dart';
 import 'features/player/presentation/mini_player.dart';
@@ -115,11 +115,17 @@ class GoogleMusicApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<MusicPlayerController>.value(
       value: controller,
-      child: Selector<MusicPlayerController, ({ThemeMode mode, Color accent})>(
-        selector: (_, music) =>
-            (mode: music.themeMode, accent: music.dynamicAccentColor),
+      child: Selector<
+        MusicPlayerController,
+        ({ThemeMode mode, Color accent, AppFontFamily font})
+      >(
+        selector: (_, music) => (
+          mode: music.themeMode,
+          accent: music.dynamicAccentColor,
+          font: music.appFont,
+        ),
         builder: (context, themeProps, child) {
-          final font = GoogleFonts.poppins().fontFamily;
+          final font = themeProps.font.resolveFontFamily();
 
           /// Dynamically seed dark color scheme from active song's artwork accent color.
           final ColorScheme baseDarkScheme = ColorScheme.fromSeed(

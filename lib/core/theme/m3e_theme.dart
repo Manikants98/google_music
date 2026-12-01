@@ -36,7 +36,7 @@ class M3EMusicTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      fontFamily: GoogleFonts.poppins().fontFamily,
+      fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: const Color(0xFF030303),
       splashFactory: InkSparkle.splashFactory,

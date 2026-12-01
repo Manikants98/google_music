@@ -143,30 +143,31 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     });
   }
 
-  /// Confirms switching to the Beta channel with an explanation of both channels.
-  Future<void> _handleChannelSelection(
-    MusicPlayerController controller,
-    bool enableBeta,
-  ) async {
-    if (controller.isBetaChannelEnabled == enableBeta) return;
-    M3EHaptics.trigger(M3EHapticFeedback.light);
-
-    if (enableBeta) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          final theme = Theme.of(dialogContext);
-          final colorScheme = theme.colorScheme;
-          return AlertDialog(
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 24,
+  /// Shows the release-channel disclosure dialog and returns true if confirmed.
+  Future<bool> _showChannelDisclosureDialog({
+    required String title,
+    required String confirmLabel,
+  }) async {
+    final controller = context.read<MusicPlayerController>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final colorScheme = theme.colorScheme;
+        return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Text(title),
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.45,
             ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
-            title: const Text('Switch to Beta Channel?'),
-            content: SizedBox(
+            child: SizedBox(
               width: double.maxFinite,
               child: SingleChildScrollView(
                 child: Column(
@@ -234,31 +235,62 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 ),
               ),
             ),
-            actions: <Widget>[
-              M3EButton(
-                decoration: const M3EButtonDecoration(
-                  haptic: M3EHapticFeedback.light,
-                ),
-                style: M3EButtonStyle.text,
-                size: M3EButtonSize.sm,
-                label: const Text('Cancel'),
-                onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          actions: <Widget>[
+            M3EButton(
+              decoration: const M3EButtonDecoration(
+                haptic: M3EHapticFeedback.light,
               ),
-              const SizedBox(width: 8),
-              M3EButton(
-                decoration: const M3EButtonDecoration(
-                  haptic: M3EHapticFeedback.light,
-                ),
-                style: M3EButtonStyle.tonal,
-                size: M3EButtonSize.sm,
-                label: const Text('Enable Beta'),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: M3EButtonStyle.text,
+              size: M3EButtonSize.sm,
+              label: const Text('Cancel'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+            const SizedBox(width: 8),
+            M3EButton(
+              decoration: const M3EButtonDecoration(
+                haptic: M3EHapticFeedback.light,
               ),
-            ],
-          );
-        },
+              style: M3EButtonStyle.tonal,
+              size: M3EButtonSize.sm,
+              label: Text(confirmLabel),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed == true;
+  }
+
+  /// Toggles update notifications, confirming with channel details when enabling.
+  Future<void> _handleNotificationsToggle(bool enable) async {
+    M3EHaptics.trigger(M3EHapticFeedback.light);
+    if (enable) {
+      final confirmed = await _showChannelDisclosureDialog(
+        title: 'Update Notification',
+        confirmLabel: 'Enable',
       );
-      if (confirmed != true || !mounted) return;
+      if (!confirmed || !mounted) return;
+    }
+    setState(() => _notificationsEnabled = enable);
+    await AppUpdateService.setUpdateNotificationEnabled(enable);
+  }
+
+  /// Confirms switching to the Beta channel with an explanation of both channels.
+  Future<void> _handleChannelSelection(
+    MusicPlayerController controller,
+    bool enableBeta,
+  ) async {
+    if (controller.isBetaChannelEnabled == enableBeta) return;
+    M3EHaptics.trigger(M3EHapticFeedback.light);
+
+    if (enableBeta) {
+      final confirmed = await _showChannelDisclosureDialog(
+        title: 'Beta Updates',
+        confirmLabel: 'Enable',
+      );
+      if (!confirmed || !mounted) return;
     }
 
     controller.setBetaChannel(enableBeta);
@@ -397,7 +429,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           _buildVersionCard(
             theme: theme,
             colorScheme: colorScheme,
@@ -408,7 +440,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             latestForChannel: latestForChannel,
             isUpdateAvailable: isUpdateAvailable,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 5),
           _buildActionsCard(
             context: context,
             theme: theme,
@@ -421,7 +453,6 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             latestForChannel: latestForChannel,
             isUpdateAvailable: isUpdateAvailable,
           ),
-          const SizedBox(height: 14),
           Center(
             child: Text(
               'Last checked: ${_formatLastChecked(_lastCheckedAt)}',
@@ -431,7 +462,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             ),
           ),
           if (_statusError != null) ...<Widget>[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
@@ -459,7 +490,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           _buildPreferencesCard(
             controller: controller,
             theme: theme,
@@ -467,7 +498,6 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             cardBg: cardBg,
             tonalBg: tonalBg,
             tonalFg: tonalFg,
-            subtleButtonBg: subtleButtonBg,
             accent: accent,
             isBetaChannel: isBetaChannel,
           ),
@@ -488,10 +518,10 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     required bool isUpdateAvailable,
   }) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,7 +529,11 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(color: tonalBg, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: tonalBg,
+              shape: BoxShape.rectangle,
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Icon(
               isUpdateAvailable
                   ? Icons.system_update_rounded
@@ -529,7 +563,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: tonalBg,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         isRunningBeta ? 'Beta' : 'Stable',
@@ -553,24 +587,9 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 const SizedBox(height: 6),
                 Row(
                   children: <Widget>[
-                    if (_isChecking) ...<Widget>[
-                      SizedBox(
-                        width: 13,
-                        height: 13,
-                        child: M3EProgressIndicator.circular(
-                          strokeWidth: 2,
-                          trackStrokeWidth: 2,
-                          color: tonalFg,
-                          trackColor: tonalFg.withValues(alpha: 0.22),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
                     Expanded(
                       child: Text(
-                        _isChecking
-                            ? 'Checking GitHub Releases...'
-                            : latestForChannel != null
+                        latestForChannel != null
                             ? (isUpdateAvailable
                                   ? 'Update available: v${latestForChannel.version} (${latestForChannel.formattedFileSize})'
                                   : (isRunningBeta && !latestForChannel.isBeta
@@ -610,12 +629,8 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     required AppUpdateInfo? latestForChannel,
     required bool isUpdateAvailable,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(8.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -641,14 +656,11 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: _progress > 0 ? _progress : null,
-                minHeight: 6,
-                valueColor: AlwaysStoppedAnimation<Color>(accent),
-                backgroundColor: accent.withValues(alpha: 0.16),
-              ),
+            M3EProgressIndicator.linear(
+              value: _progress > 0 ? _progress : null,
+              linearSize: M3EProgressIndicatorSize.s,
+              color: tonalFg,
+              trackColor: tonalBg,
             ),
             const SizedBox(height: 6),
             Text(
@@ -664,6 +676,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           _buildPillActionButton(
             backgroundColor: tonalBg,
             foregroundColor: tonalFg,
+            size: M3EButtonSize.md,
             icon: _isChecking
                 ? SizedBox(
                     width: 17,
@@ -685,55 +698,62 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                   },
           ),
           const SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _buildPillActionButton(
-                  backgroundColor: subtleButtonBg,
-                  foregroundColor: colorScheme.onSurface,
-                  icon: Icon(
-                    Icons.history_rounded,
-                    size: 18,
-                    color: colorScheme.onSurface,
+          M3EButtonGroup(
+            type: M3EButtonGroupType.connected,
+            size: M3EButtonSize.sm,
+            neighborSquish: true,
+            spacing: 5,
+            style: M3EButtonStyle.tonal,
+            haptic: M3EHapticFeedback.light,
+            onSelectedIndexChanged: (int? index) {
+              if (index == 0 && latestForChannel != null) {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ChangelogScreen(release: latestForChannel),
                   ),
-                  label: 'Changelog',
-                  onTap: latestForChannel == null
-                      ? null
-                      : () {
-                          M3EHaptics.trigger(M3EHapticFeedback.light);
-                          Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  ChangelogScreen(release: latestForChannel),
-                            ),
-                          );
-                        },
+                );
+              } else if (index == 1 &&
+                  !_isDownloading &&
+                  !_isChecking &&
+                  latestForChannel != null) {
+                _downloadLatestRelease(latestForChannel);
+              }
+            },
+            actions: <M3EButtonGroupAction>[
+              M3EButtonGroupAction(
+                icon: Icon(
+                  Icons.history_rounded,
+                  size: 18,
+                  color: colorScheme.onSurface,
+                ),
+                label: const Text('Changelog'),
+                decoration: M3EButtonDecoration(
+                  haptic: M3EHapticFeedback.light,
+                  backgroundColor: WidgetStateProperty.all(subtleButtonBg),
+                  foregroundColor: WidgetStateProperty.all(
+                    colorScheme.onSurface,
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildPillActionButton(
-                  backgroundColor: isUpdateAvailable ? tonalBg : subtleButtonBg,
-                  foregroundColor: isUpdateAvailable
-                      ? tonalFg
-                      : colorScheme.onSurface,
-                  icon: Icon(
-                    Icons.download_rounded,
-                    size: 18,
-                    color: isUpdateAvailable ? tonalFg : colorScheme.onSurface,
-                  ),
-                  label: isUpdateAvailable && latestForChannel != null
+              M3EButtonGroupAction(
+                icon: Icon(
+                  Icons.download_rounded,
+                  size: 18,
+                  color: isUpdateAvailable ? tonalFg : colorScheme.onSurface,
+                ),
+                label: Text(
+                  isUpdateAvailable && latestForChannel != null
                       ? 'Update v${latestForChannel.version}'
-                      : 'Get Latest',
-                  onTap:
-                      (_isDownloading ||
-                          _isChecking ||
-                          latestForChannel == null)
-                      ? null
-                      : () {
-                          M3EHaptics.trigger(M3EHapticFeedback.medium);
-                          _downloadLatestRelease(latestForChannel);
-                        },
+                      : 'Get Latest Update',
+                ),
+                decoration: M3EButtonDecoration(
+                  haptic: M3EHapticFeedback.medium,
+                  backgroundColor: WidgetStateProperty.all(
+                    isUpdateAvailable ? tonalBg : subtleButtonBg,
+                  ),
+                  foregroundColor: WidgetStateProperty.all(
+                    isUpdateAvailable ? tonalFg : colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -743,52 +763,31 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     );
   }
 
-  /// Builds a slim, calm pill button with zero hard borders.
+  /// Builds a slim, calm M3EButton pill with muted tonal colors and zero borders.
   Widget _buildPillActionButton({
     required Color backgroundColor,
     required Color foregroundColor,
     required Widget icon,
     required String label,
     required VoidCallback? onTap,
+    required M3EButtonSize size,
   }) {
-    final disabled = onTap == null;
-    return Material(
-      color: backgroundColor,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Opacity(
-            opacity: disabled ? 0.45 : 1.0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                icon,
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: foregroundColor,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    return M3EButton(
+      decoration: M3EButtonDecoration(
+        haptic: M3EHapticFeedback.light,
+        backgroundColor: WidgetStateProperty.all(backgroundColor),
+        foregroundColor: WidgetStateProperty.all(foregroundColor),
       ),
+      shape: M3EButtonShape.round,
+      style: M3EButtonStyle.filled,
+      size: size,
+      icon: icon,
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      onPressed: onTap,
     );
   }
 
-  /// Builds the preferences card with circular icons, divider, and 2-option Stable/Beta pill bar.
+  /// Builds the preferences section using M3EList with circular icons and toggles.
   Widget _buildPreferencesCard({
     required MusicPlayerController controller,
     required ThemeData theme,
@@ -796,20 +795,21 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     required Color cardBg,
     required Color tonalBg,
     required Color tonalFg,
-    required Color subtleButtonBg,
     required Color accent,
     required bool isBetaChannel,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
+    return M3EList(
+      color: cardBg,
+      outerRadius: 12,
+      innerRadius: 6,
+      gap: 3,
+      haptic: M3EHapticFeedback.light,
+      itemCount: 2,
+      itemBuilder: (BuildContext context, int index) {
+        final isNotif = index == 0;
+        return Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Container(
@@ -817,10 +817,13 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 height: 44,
                 decoration: BoxDecoration(
                   color: tonalBg,
-                  shape: BoxShape.circle,
+                  shape: BoxShape.rectangle,
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.notifications_active_outlined,
+                  isNotif
+                      ? Icons.notifications_active_outlined
+                      : Icons.tune_rounded,
                   size: 20,
                   color: tonalFg,
                 ),
@@ -831,16 +834,22 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Enable Update Notification',
+                      isNotif
+                          ? 'Enable Update Notification'
+                          : 'Receive Beta Updates',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      isBetaChannel
-                          ? 'Get notified when a new stable or beta version is released'
-                          : 'Get notified when a new stable version is released',
+                      isNotif
+                          ? (isBetaChannel
+                                ? 'Get notified when a new stable or beta version is released'
+                                : 'Get notified when a new stable version is released')
+                          : (isBetaChannel
+                                ? 'Receiving early-access beta and stable releases'
+                                : 'Get early access to upcoming features and fixes'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                         height: 1.4,
@@ -851,130 +860,17 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               ),
               const SizedBox(width: 8),
               Switch(
-                value: _notificationsEnabled,
+                value: isNotif ? _notificationsEnabled : isBetaChannel,
                 activeThumbColor: tonalFg,
                 activeTrackColor: tonalBg,
-                onChanged: (val) async {
-                  M3EHaptics.trigger(M3EHapticFeedback.light);
-                  setState(() => _notificationsEnabled = val);
-                  await AppUpdateService.setUpdateNotificationEnabled(val);
-                },
+                onChanged: isNotif
+                    ? _handleNotificationsToggle
+                    : (val) => _handleChannelSelection(controller, val),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Divider(
-            height: 1,
-            color: colorScheme.outlineVariant.withValues(alpha: 0.25),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: tonalBg,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.tune_rounded, size: 20, color: tonalFg),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Text(
-                          'Update Channel',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Choose between tested releases and early-access beta builds.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: subtleButtonBg,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: _buildChannelSegment(
-                    label: 'Stable',
-                    selected: !isBetaChannel,
-                    tonalBg: tonalBg,
-                    tonalFg: tonalFg,
-                    inactiveFg: colorScheme.onSurfaceVariant,
-                    onTap: () => _handleChannelSelection(controller, false),
-                  ),
-                ),
-                Expanded(
-                  child: _buildChannelSegment(
-                    label: 'Beta',
-                    selected: isBetaChannel,
-                    tonalBg: tonalBg,
-                    tonalFg: tonalFg,
-                    inactiveFg: colorScheme.onSurfaceVariant,
-                    onTap: () => _handleChannelSelection(controller, true),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Builds an individual segment inside the borderless Stable/Beta pill selector.
-  Widget _buildChannelSegment({
-    required String label,
-    required bool selected,
-    required Color tonalBg,
-    required Color tonalFg,
-    required Color inactiveFg,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        height: 40,
-        decoration: BoxDecoration(
-          color: selected ? tonalBg : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? tonalFg : inactiveFg,
-              fontWeight: FontWeight.w600,
-              fontSize: 13.5,
-            ),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../core/audio/audio_quality.dart';
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/offline/download_notification_service.dart';
+import '../../../core/theme/app_font.dart';
 import '../../../core/update/app_update_screen.dart';
 import '../../../core/update/app_update_service.dart';
 import '../../player/presentation/sleep_timer_sheet.dart';
@@ -220,6 +221,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 onTap: () => _showThemeModal(context, controller),
+              ),
+              _SettingsItem(
+                icon: Icons.text_fields_rounded,
+                title: 'Font',
+                subtitle: controller.appFont.label,
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        controller.appFont.shortLabel,
+                        style: TextStyle(
+                          color: accent,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        color: accent,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+                onTap: () => _showFontModal(context, controller),
               ),
               _SettingsItem(
                 icon: Icons.waves_rounded,
@@ -637,6 +673,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// Displays modal bottom sheet for choosing application typography.
+  void _showFontModal(
+    BuildContext context,
+    MusicPlayerController controller,
+  ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final accent = controller.dynamicAccentColor;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colorScheme.surfaceContainerHighest,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (modalContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    'App Font',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    'Choose typography family applied across the entire app.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...AppFontFamily.values.map((fontOption) {
+                  final selected = controller.appFont == fontOption;
+                  return InkWell(
+                    onTap: () {
+                      M3EHaptics.trigger(M3EHapticFeedback.medium);
+                      controller.setAppFont(fontOption);
+                      Navigator.of(modalContext).pop();
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? accent.withValues(alpha: 0.15)
+                                  : colorScheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Center(
+                              child: Icon(
+                                Icons.font_download_rounded,
+                                size: 20,
+                                color: selected ? accent : colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  fontOption.label,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontFamily: fontOption.resolveFontFamily(),
+                                    fontWeight: FontWeight.w700,
+                                    color: selected
+                                        ? accent
+                                        : colorScheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  fontOption.description,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   /// Displays an expressive modal bottom sheet for theme mode selection.
   void _showThemeModal(BuildContext context, MusicPlayerController controller) {
     final theme = Theme.of(context);
@@ -1005,7 +1168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context: modalContext,
                   quality: AudioQuality.auto,
                   title: 'Auto',
-                  subtitle: 'Adjusts dynamically based on network conditions',
+                  subtitle: 'Adjusts based on network conditions',
                   icon: Icons.auto_awesome_rounded,
                   selected: controller.audioQuality == AudioQuality.auto,
                   accent: accent,
@@ -1063,8 +1226,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context: modalContext,
                   quality: AudioQuality.normal,
                   title: 'Standard',
-                  subtitle: '~128–160 kbps AAC • Balanced data & quality',
-                  icon: Icons.tune_rounded,
+                  subtitle: '~128-160 kbps AAC • Balanced data & quality',
+                  icon: Icons.sd,
                   selected: controller.audioQuality == AudioQuality.normal,
                   accent: accent,
                   colorScheme: colorScheme,
@@ -1077,7 +1240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: const Text(
-                          'Audio quality set to Standard (128–160 kbps)',
+                          'Audio quality set to Standard (128-160 kbps)',
                         ),
                         duration: const Duration(seconds: 2),
                         behavior: SnackBarBehavior.floating,
@@ -1092,7 +1255,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context: modalContext,
                   quality: AudioQuality.low,
                   title: 'Data Saver',
-                  subtitle: '~48–96 kbps Opus/AAC • Ultra-low data consumption',
+                  subtitle: '~48-96 kbps • low data consumption',
                   icon: Icons.data_saver_on_rounded,
                   selected: controller.audioQuality == AudioQuality.low,
                   accent: accent,
@@ -1178,29 +1341,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? accent.withValues(alpha: 0.18)
-                              : colorScheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          quality.badge,
-                          style: TextStyle(
-                            color: selected
-                                ? accent
-                                : colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 10,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 2),
