@@ -25,6 +25,7 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         createNotificationChannel()
+        UpdateCheckJobService.schedulePeriodicCheck(this)
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         methodChannel = channel
@@ -185,7 +186,17 @@ class MainActivity : AudioServiceActivity() {
                         result.error("INVALID_URL", "URL string is null", null)
                     }
                 }
+                "setUpdatePreferences" -> {
+                    val includeBeta = call.argument<Boolean>("includeBeta") ?: false
+                    UpdateCheckJobService.saveIncludeBetaPreference(this, includeBeta)
+                    result.success(true)
+                }
                 "showUpdateNotification" -> {
+                    val version = call.argument<String>("version") ?: ""
+                    val title = call.argument<String>("title") ?: "New Update"
+                    if (version.isNotEmpty()) {
+                        UpdateCheckJobService.showNotificationDirect(this, version, title)
+                    }
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -209,11 +220,14 @@ class MainActivity : AudioServiceActivity() {
             } else {
                 pendingRoute = "downloads"
             }
-        } else if (route == "app_update") {
+        } else if (route == "app_update" || route == "app_update_download") {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(UpdateCheckJobService.NOTIFICATION_ID)
+            val method = if (route == "app_update_download") "openAppUpdateDownload" else "openAppUpdate"
             if (methodChannel != null) {
-                methodChannel?.invokeMethod("openAppUpdate", null)
+                methodChannel?.invokeMethod(method, null)
             } else {
-                pendingRoute = "app_update"
+                pendingRoute = route
             }
         } else if (action == "com.ryanheise.audioservice.NOTIFICATION_CLICK") {
             if (methodChannel != null) {

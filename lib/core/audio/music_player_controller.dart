@@ -19,6 +19,7 @@ import '../network/lyrics_service.dart';
 import '../offline/download_notification_service.dart';
 import '../offline/offline_download_service.dart';
 import '../playlist/playlist_service.dart';
+import '../update/app_update_service.dart';
 import 'audio_quality.dart';
 import 'audio_route_service.dart';
 import 'music_audio_handler.dart';
@@ -251,9 +252,17 @@ class MusicPlayerController extends ChangeNotifier {
     unawaited(initialize());
   }
 
+  /// Cached initialization future to prevent duplicate disk loading.
+  Future<void>? _initFuture;
+
   /// Initializes controller by loading all persisted user data from disk.
-  Future<void> initialize() async {
-    if (_isUserDataLoaded) return;
+  Future<void> initialize() {
+    if (_isUserDataLoaded) return Future<void>.value();
+    return _initFuture ??= _initializeInternal();
+  }
+
+  /// Internal initialization worker executed once per controller lifecycle.
+  Future<void> _initializeInternal() async {
     try {
       final docDir = await getApplicationDocumentsDirectory();
       _likedSongsFile = File('${docDir.path}/liked_songs.json');
@@ -269,6 +278,10 @@ class MusicPlayerController extends ChangeNotifier {
         _loadBehavior(),
         _loadSettings(),
       ]);
+
+      unawaited(
+        AppUpdateService.syncPreferences(includeBeta: _isBetaChannelEnabled),
+      );
 
       if (_currentSong == null) {
         final songToRestore = _getFallbackRestoreSong();
@@ -462,7 +475,10 @@ class MusicPlayerController extends ChangeNotifier {
   void setDeveloperMode(bool enabled) {
     if (_isDeveloperModeEnabled != enabled) {
       _isDeveloperModeEnabled = enabled;
-      if (!enabled) _isBetaChannelEnabled = false;
+      if (!enabled) {
+        _isBetaChannelEnabled = false;
+        unawaited(AppUpdateService.syncPreferences(includeBeta: false));
+      }
       unawaited(_persistSettings());
       notifyListeners();
     }
@@ -475,6 +491,7 @@ class MusicPlayerController extends ChangeNotifier {
   void setBetaChannel(bool enabled) {
     if (_isBetaChannelEnabled != enabled) {
       _isBetaChannelEnabled = enabled;
+      unawaited(AppUpdateService.syncPreferences(includeBeta: enabled));
       unawaited(_persistSettings());
       notifyListeners();
     }
@@ -1852,12 +1869,27 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Loads persisted application settings from disk.
   Future<void> _loadSettings() async {
+    final bool isRunningBetaBuild = AppUpdateService.currentAppVersion
+        .toLowerCase()
+        .contains('beta');
     final file = _settingsFile;
-    if (file == null || !await file.exists()) return;
+    if (file == null || !await file.exists()) {
+      if (isRunningBetaBuild) {
+        _isBetaChannelEnabled = true;
+        _isDeveloperModeEnabled = true;
+      }
+      return;
+    }
 
     try {
       final raw = await file.readAsString();
-      if (raw.trim().isEmpty) return;
+      if (raw.trim().isEmpty) {
+        if (isRunningBetaBuild) {
+          _isBetaChannelEnabled = true;
+          _isDeveloperModeEnabled = true;
+        }
+        return;
+      }
 
       final dynamic decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
@@ -1883,6 +1915,9 @@ class MusicPlayerController extends ChangeNotifier {
         final beta = decoded['isBetaChannelEnabled'] as bool?;
         if (beta != null) {
           _isBetaChannelEnabled = beta;
+        } else if (isRunningBetaBuild) {
+          _isBetaChannelEnabled = true;
+          _isDeveloperModeEnabled = true;
         }
         final qualityName = decoded['audioQuality'] as String?;
         if (qualityName != null) {

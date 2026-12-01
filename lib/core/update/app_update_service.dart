@@ -44,7 +44,26 @@ class AppUpdateService {
   static Future<void> showSystemNotification({
     required String version,
     required String title,
-  }) async {}
+  }) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'showUpdateNotification',
+        <String, Object>{'version': version, 'title': title},
+      );
+    } catch (_) {}
+  }
+
+  /// Syncs the beta channel preference to Android native background update checks.
+  static Future<void> syncPreferences({required bool includeBeta}) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'setUpdatePreferences',
+        <String, Object>{'includeBeta': includeBeta},
+      );
+    } catch (_) {}
+  }
 
   /// Retrieves the active version name from Android package manager or cached fallback.
   static Future<String> getAppVersion() async {
@@ -60,7 +79,7 @@ class AppUpdateService {
     return _cachedVersion;
   }
 
-  /// Compares two semver strings (e.g. '1.0.1' vs '1.0.0', '1.0.6-beta.1' vs '1.0.5').
+  /// Compares two semver strings (e.g. '1.0.1' vs '1.0.0', '1.0.7-beta.13' vs '1.0.7-beta.9').
   /// Returns 1 if v1 > v2, -1 if v1 < v2, and 0 if equal.
   static int compareVersions(String v1, String v2) {
     final clean1 = v1.replaceAll(RegExp(r'^[vV]'), '').split('+').first.trim();
@@ -87,15 +106,31 @@ class AppUpdateService {
       final isPre2 = clean2.contains('-');
       if (!isPre1 && isPre2) return 1;
       if (isPre1 && !isPre2) return -1;
-      return clean1.compareTo(clean2);
+
+      final pre1 = clean1.substring(clean1.indexOf('-') + 1).split('.');
+      final pre2 = clean2.substring(clean2.indexOf('-') + 1).split('.');
+      final maxPre = pre1.length > pre2.length ? pre1.length : pre2.length;
+      for (int i = 0; i < maxPre; i++) {
+        final s1 = i < pre1.length ? pre1[i] : '';
+        final s2 = i < pre2.length ? pre2[i] : '';
+        final n1 = int.tryParse(s1);
+        final n2 = int.tryParse(s2);
+        if (n1 != null && n2 != null) {
+          if (n1 > n2) return 1;
+          if (n1 < n2) return -1;
+        } else {
+          final cmp = s1.compareTo(s2);
+          if (cmp != 0) return cmp > 0 ? 1 : -1;
+        }
+      }
     }
 
     return 0;
   }
 
   /// Queries the public GitHub Releases API to discover newly published APK versions.
-  /// When [includeBeta] is true, queries all releases (including pre-releases/betas).
-  /// When [includeBeta] is false, queries only formal latest releases.
+  /// When [includeBeta] is true, evaluates both stable and beta releases.
+  /// When [includeBeta] is false, queries only formal latest stable releases.
   static Future<AppUpdateInfo?> checkForUpdate({
     bool includeBeta = false,
   }) async {
@@ -122,28 +157,39 @@ class AppUpdateService {
         return null;
       }
 
+      final currentVer = await getAppVersion();
       final dynamic decoded = jsonDecode(response.body);
       Map<String, dynamic>? releaseData;
 
       if (includeBeta && decoded is List && decoded.isNotEmpty) {
+        String? bestTag;
         for (final item in decoded) {
           if (item is Map<String, dynamic>) {
+            final tag = (item['tag_name'] ?? '').toString();
+            if (tag.isEmpty) continue;
             final assets = item['assets'];
-            if (assets is List &&
+            final hasApk = assets is List &&
                 assets.any(
                   (a) =>
                       a is Map<String, dynamic> &&
                       (a['name'] ?? '').toString().toLowerCase().endsWith(
                         '.apk',
                       ),
-                )) {
+                );
+            if (!hasApk) continue;
+            if (compareVersions(tag, bestTag ?? currentVer) > 0) {
+              bestTag = tag;
               releaseData = item;
-              break;
             }
           }
         }
-      } else if (decoded is Map<String, dynamic>) {
-        releaseData = decoded;
+      } else if (!includeBeta && decoded is Map<String, dynamic>) {
+        final tag = (decoded['tag_name'] ?? '').toString();
+        final isPre = decoded['prerelease'] == true ||
+            tag.toLowerCase().contains('beta');
+        if (!isPre) {
+          releaseData = decoded;
+        }
       }
 
       if (releaseData == null) {
@@ -163,7 +209,6 @@ class AppUpdateService {
           ? DateTime.tryParse(rawPublished)
           : null;
 
-      final currentVer = await getAppVersion();
       final isNewer = compareVersions(tagName, currentVer) > 0;
       if (!isNewer) {
         return null;

@@ -26,6 +26,8 @@ class DownloadNotificationService {
         openNowPlaying();
       } else if (call.method == 'openAppUpdate') {
         openAppUpdate();
+      } else if (call.method == 'openAppUpdateDownload') {
+        openAppUpdate(autoDownload: true);
       }
     });
 
@@ -47,6 +49,8 @@ class DownloadNotificationService {
         openNowPlaying();
       } else if (route == 'app_update') {
         openAppUpdate();
+      } else if (route == 'app_update_download') {
+        openAppUpdate(autoDownload: true);
       }
     } catch (_) {}
   }
@@ -66,15 +70,23 @@ class DownloadNotificationService {
     });
   }
 
-  /// Opens the App Update Dialog when an update notification is tapped.
-  static void openAppUpdate() {
+  /// Opens the App Update Dialog when an update notification or DOWNLOAD action is tapped.
+  static void openAppUpdate({bool autoDownload = false}) {
     Future<void>.delayed(const Duration(milliseconds: 350), () async {
       final navContext = _navKey?.currentContext;
       if (navContext != null && navContext.mounted) {
         try {
-          final update = await AppUpdateService.checkForUpdate(includeBeta: true);
+          final controller = navContext.read<MusicPlayerController>();
+          await controller.initialize();
+          final update = await AppUpdateService.checkForUpdate(
+            includeBeta: controller.isBetaChannelEnabled,
+          );
           if (update != null && navContext.mounted) {
-            AppUpdateDialog.show(navContext, update);
+            AppUpdateDialog.show(
+              navContext,
+              update,
+              autoStartDownload: autoDownload,
+            );
           }
         } catch (_) {}
       }

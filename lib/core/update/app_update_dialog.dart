@@ -11,15 +11,29 @@ class AppUpdateDialog extends StatefulWidget {
   /// Information container for the available update.
   final AppUpdateInfo updateInfo;
 
+  /// Whether download should start immediately when the dialog opens.
+  final bool autoStartDownload;
+
   /// Creates an application update dialog.
-  const AppUpdateDialog({super.key, required this.updateInfo});
+  const AppUpdateDialog({
+    super.key,
+    required this.updateInfo,
+    this.autoStartDownload = false,
+  });
 
   /// Displays the update modal dialog over the active navigation context.
-  static Future<void> show(BuildContext context, AppUpdateInfo updateInfo) {
+  static Future<void> show(
+    BuildContext context,
+    AppUpdateInfo updateInfo, {
+    bool autoStartDownload = false,
+  }) {
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AppUpdateDialog(updateInfo: updateInfo),
+      builder: (dialogContext) => AppUpdateDialog(
+        updateInfo: updateInfo,
+        autoStartDownload: autoStartDownload,
+      ),
     );
   }
 
@@ -33,6 +47,18 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
   int _downloadedBytes = 0;
   int _totalBytes = 0;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoStartDownload) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _startDownload();
+        }
+      });
+    }
+  }
 
   /// Initiates download of the new APK package with real-time byte progress reporting.
   Future<void> _startDownload() async {
