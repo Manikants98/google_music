@@ -78,17 +78,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _scrollController = widget.scrollController ?? ScrollController();
     _scrollController.addListener(_onScroll);
     _loadInitialData();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        final isBeta = context
-            .read<MusicPlayerController>()
-            .isBetaChannelEnabled;
-        AppUpdateService.checkAndPrompt(
-          context,
-          manual: false,
-          includeBeta: isBeta,
-        );
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final playerController = context.read<MusicPlayerController>();
+      await playerController.initialize();
+      if (!mounted) return;
+      await AppUpdateService.checkAndPrompt(
+        context,
+        manual: false,
+        includeBeta: playerController.isBetaChannelEnabled,
+      );
     });
   }
 

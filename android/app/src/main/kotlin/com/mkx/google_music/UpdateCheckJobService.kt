@@ -29,6 +29,22 @@ class UpdateCheckJobService : JobService() {
         const val JOB_ID = 8801
         const val UPDATE_CHANNEL_ID = "google_music_updates"
         const val NOTIFICATION_ID = 8802
+        const val PREFS_NAME = "google_music_update_prefs"
+        const val KEY_INCLUDE_BETA = "include_beta_channel"
+        const val KEY_LAST_NOTIFIED = "last_notified_version"
+        const val ACTION_APP_UPDATE_DOWNLOAD = "com.mkx.google_music.ACTION_APP_UPDATE_DOWNLOAD"
+
+        /**
+         * Saves whether the user accepts beta channel update notifications alongside stable releases.
+         */
+        fun saveIncludeBetaPreference(context: Context, includeBeta: Boolean) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prev = if (prefs.contains(KEY_INCLUDE_BETA)) prefs.getBoolean(KEY_INCLUDE_BETA, false) else null
+            prefs.edit().putBoolean(KEY_INCLUDE_BETA, includeBeta).apply()
+            if (prev != null && prev != includeBeta) {
+                prefs.edit().remove(KEY_LAST_NOTIFIED).apply()
+            }
+        }
 
         /**
          * Schedules a periodic background check (runs every ~12 hours when device has network).
@@ -54,7 +70,7 @@ class UpdateCheckJobService : JobService() {
         }
 
         /**
-         * Displays a system update notification directly from Flutter or background thread.
+         * Displays an actionable system update notification matching NomaTune's clean layout.
          */
         fun showNotificationDirect(context: Context, version: String, title: String) {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -72,7 +88,10 @@ class UpdateCheckJobService : JobService() {
                 notificationManager.createNotificationChannel(channel)
             }
 
-            val intent = Intent(context, MainActivity::class.java).apply {
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+
+            val contentIntent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("route", "app_update")
@@ -82,22 +101,34 @@ class UpdateCheckJobService : JobService() {
             val pendingIntent = PendingIntent.getActivity(
                 context,
                 NOTIFICATION_ID,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                contentIntent,
+                pendingFlags
+            )
+
+            val downloadIntent = Intent(context, MainActivity::class.java).apply {
+                action = ACTION_APP_UPDATE_DOWNLOAD
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("route", "app_update_download")
+                putExtra("update_version", version)
+            }
+
+            val downloadPendingIntent = PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID + 1,
+                downloadIntent,
+                pendingFlags
             )
 
             val cleanVer = version.replace(Regex("^[vV]"), "")
             val builder = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_download_notification)
                 .setColor(0xFFFF4E4E.toInt())
-                .setContentTitle("New Update Available: v$cleanVer")
-                .setContentText("Tap to review changes and install the new update")
-                .setStyle(
-                    NotificationCompat.BigTextStyle()
-                        .bigText("Google Music v$cleanVer is ready!\n\n$title\nTap to download and install.")
-                )
+                .setContentTitle("Update Available")
+                .setContentText("Google Music $cleanVer is now available")
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
                 .setContentIntent(pendingIntent)
+                .addAction(0, "DOWNLOAD", downloadPendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
 
             notificationManager.notify(NOTIFICATION_ID, builder.build())
@@ -134,6 +165,10 @@ class UpdateCheckJobService : JobService() {
             "1.0.0"
         }
 
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val defaultBeta = currentVersion.lowercase().contains("beta")
+        val includeBeta = prefs.getBoolean(KEY_INCLUDE_BETA, defaultBeta)
+
         val url = URL("https://api.github.com/repos/Manikants98/google_music/releases")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
@@ -153,9 +188,21 @@ class UpdateCheckJobService : JobService() {
             reader.close()
 
             val releases = JSONArray(sb.toString())
+            var bestTag: String? = null
+            var bestTitle: String = ""
+
             for (i in 0 until releases.length()) {
                 val rel = releases.getJSONObject(i)
                 val tagName = rel.optString("tag_name", "")
+                if (tagName.isEmpty()) continue
+
+                val isPrerelease = rel.optBoolean("prerelease", false) ||
+                    tagName.lowercase().contains("beta")
+
+                if (!includeBeta && isPrerelease) {
+                    continue
+                }
+
                 val assets = rel.optJSONArray("assets") ?: JSONArray()
                 var hasApk = false
                 for (j in 0 until assets.length()) {
@@ -167,14 +214,17 @@ class UpdateCheckJobService : JobService() {
                     }
                 }
 
-                if (hasApk && isNewerVersion(tagName, currentVersion)) {
-                    val prefs = context.getSharedPreferences("google_music_update_prefs", Context.MODE_PRIVATE)
-                    val lastNotified = prefs.getString("last_notified_version", null)
-                    if (lastNotified != tagName) {
-                        showNotificationDirect(context, tagName, rel.optString("name", tagName))
-                        prefs.edit().putString("last_notified_version", tagName).apply()
-                    }
-                    break
+                if (hasApk && isNewerVersion(tagName, bestTag ?: currentVersion)) {
+                    bestTag = tagName
+                    bestTitle = rel.optString("name", tagName)
+                }
+            }
+
+            if (bestTag != null) {
+                val lastNotified = prefs.getString(KEY_LAST_NOTIFIED, null)
+                if (lastNotified != bestTag) {
+                    showNotificationDirect(context, bestTag, bestTitle)
+                    prefs.edit().putString(KEY_LAST_NOTIFIED, bestTag).apply()
                 }
             }
         }
@@ -199,11 +249,26 @@ class UpdateCheckJobService : JobService() {
         }
 
         if (clean1 != clean2) {
-            val isPre1 = clean1.contains("-")
-            val isPre2 = clean2.contains("-")
-            if (!isPre1 && isPre2) return true
-            if (isPre1 && !isPre2) return false
-            return clean1 > clean2
+            val hasPre1 = clean1.contains("-")
+            val hasPre2 = clean2.contains("-")
+            if (!hasPre1 && hasPre2) return true
+            if (hasPre1 && !hasPre2) return false
+
+            val pre1Parts = clean1.substringAfter("-", "").split(".")
+            val pre2Parts = clean2.substringAfter("-", "").split(".")
+            val maxPreLen = maxOf(pre1Parts.size, pre2Parts.size)
+            for (i in 0 until maxPreLen) {
+                val s1 = pre1Parts.getOrNull(i) ?: ""
+                val s2 = pre2Parts.getOrNull(i) ?: ""
+                val n1 = s1.toIntOrNull()
+                val n2 = s2.toIntOrNull()
+                if (n1 != null && n2 != null) {
+                    if (n1 != n2) return n1 > n2
+                } else {
+                    val cmp = s1.compareTo(s2)
+                    if (cmp != 0) return cmp > 0
+                }
+            }
         }
         return false
     }
