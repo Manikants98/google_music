@@ -304,6 +304,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               _SettingsItem(
+                icon: Icons.compare_arrows_rounded,
+                title: 'Crossfade',
+                subtitle: controller.crossfadeSeconds == 0
+                    ? 'Off'
+                    : '${controller.crossfadeSeconds}s • Equal-power transition',
+                onTap: () => _showCrossfadeModal(context, controller),
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    controller.crossfadeSeconds == 0
+                        ? 'OFF'
+                        : '${controller.crossfadeSeconds}S',
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+              ),
+              _SettingsItem(
                 icon: Icons.bedtime_outlined,
                 title: 'Sleep Timer',
                 subtitle: controller.isSleepTimerActive
@@ -767,6 +796,153 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Displays interactive modal bottom sheet to configure Spotify-style crossfade duration.
+  void _showCrossfadeModal(
+    BuildContext context,
+    MusicPlayerController controller,
+  ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final accent = controller.dynamicAccentColor;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colorScheme.surfaceContainerHighest,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (modalContext) {
+        int selectedSeconds = controller.crossfadeSeconds;
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setModalState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: colorScheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Text(
+                          'Crossfade',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            selectedSeconds == 0
+                                ? 'Off'
+                                : '$selectedSeconds sec',
+                            style: TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Smoothly blend tracks together using an equal-power volume curve.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SliderTheme(
+                      data: SliderTheme.of(ctx).copyWith(
+                        activeTrackColor: accent,
+                        inactiveTrackColor:
+                            colorScheme.outlineVariant.withValues(alpha: 0.4),
+                        thumbColor: accent,
+                        overlayColor: accent.withValues(alpha: 0.16),
+                      ),
+                      child: Slider(
+                        value: selectedSeconds.toDouble(),
+                        min: 0,
+                        max: 12,
+                        divisions: 12,
+                        onChanged: (double val) {
+                          final next = val.round();
+                          if (next != selectedSeconds) {
+                            M3EHaptics.trigger(M3EHapticFeedback.light);
+                            setModalState(() => selectedSeconds = next);
+                            controller.setCrossfadeSeconds(next);
+                          }
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            'Off',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            '12 s',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      children: <int>[0, 3, 5, 8, 12].map((int sec) {
+                        final isSelected = selectedSeconds == sec;
+                        return M3EChip(
+                          label: sec == 0 ? 'Off' : '${sec}s',
+                          type: M3EChipType.filter,
+                          selected: isSelected,
+                          onPressed: () {
+                            M3EHaptics.trigger(M3EHapticFeedback.light);
+                            setModalState(() => selectedSeconds = sec);
+                            controller.setCrossfadeSeconds(sec);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

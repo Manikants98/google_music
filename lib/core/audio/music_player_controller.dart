@@ -27,11 +27,30 @@ import 'stream_extractor.dart';
 
 /// Central controller managing playback state, queue orchestration, and dynamic art theming.
 class MusicPlayerController extends ChangeNotifier {
-  /// Native audio streaming engine with custom desktop User-Agent to bypass YouTube 403 restrictions.
-  final ja.AudioPlayer _player = ja.AudioPlayer(
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+  static const String _playerUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
+
+  /// Primary audio streaming engine A.
+  final ja.AudioPlayer _playerA = ja.AudioPlayer(
+    userAgent: _playerUserAgent,
     useProxyForRequestHeaders: false,
   );
+
+  /// Secondary audio streaming engine B used for seamless equal-power crossfades.
+  final ja.AudioPlayer _playerB = ja.AudioPlayer(
+    userAgent: _playerUserAgent,
+    useProxyForRequestHeaders: false,
+  );
+
+  /// Currently foregrounded audio player.
+  late ja.AudioPlayer _activePlayer = _playerA;
+
+  /// Active foreground player accessor.
+  ja.AudioPlayer get _player => _activePlayer;
+
+  /// Standby player used to preload and fade in the upcoming track.
+  ja.AudioPlayer get _standbyPlayer =>
+      identical(_activePlayer, _playerA) ? _playerB : _playerA;
 
   /// Extractor service for YouTube streams.
   final AudioStreamExtractor _extractor = AudioStreamExtractor();
@@ -48,17 +67,15 @@ class MusicPlayerController extends ChangeNotifier {
   /// Background audio handler.
   final GoogleMusicAudioHandler? audioHandler;
 
-  /// Subscription to player state changes.
-  StreamSubscription<ja.PlayerState>? _playerSubscription;
+  /// Active stream subscriptions across both player instances.
+  final List<StreamSubscription<dynamic>> _playerSubscriptions =
+      <StreamSubscription<dynamic>>[];
 
   /// Subscription to becoming noisy audio events (e.g. headphone unplug).
   StreamSubscription<void>? _noisySubscription;
 
   /// Subscription to audio interruption events (e.g. phone call).
   StreamSubscription<AudioInterruptionEvent>? _interruptionSubscription;
-
-  /// Subscription to player playing state changes.
-  StreamSubscription<bool>? _playingSubscription;
 
   /// Last observed audio route type to detect earphone/Bluetooth disconnects.
   AudioRouteType? _lastRouteType;
@@ -205,6 +222,27 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Active streaming audio quality preference.
   AudioQuality _audioQuality = AudioQuality.high;
+
+  /// Crossfade duration in seconds (0 = Off, up to 12s).
+  int _crossfadeSeconds = 0;
+
+  /// Next song currently preloaded on the standby player for crossfade.
+  SongModel? _preloadedNextSong;
+
+  /// Whether a standby preload is currently in flight.
+  bool _isPreloadingNext = false;
+
+  /// Whether an active crossfade volume curve transition is running.
+  bool _isCrossfading = false;
+
+  /// Outgoing player currently fading out during an active crossfade.
+  ja.AudioPlayer? _fadingOutPlayer;
+
+  /// Periodic ticker driving equal-power volume interpolation.
+  Timer? _crossfadeTimer;
+
+  /// Monotonic guard for standby preload cancellation.
+  int _preloadToken = 0;
 
   /// Backing instance for offline download service.
   OfflineDownloadService? _offlineService;
@@ -510,6 +548,22 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
+  /// Configured crossfade duration in seconds (0 = Off, 1..12).
+  int get crossfadeSeconds => _crossfadeSeconds;
+
+  /// Sets crossfade duration in seconds (clamped 0..12) and persists choice.
+  void setCrossfadeSeconds(int seconds) {
+    final clamped = seconds.clamp(0, 12);
+    if (_crossfadeSeconds != clamped) {
+      _crossfadeSeconds = clamped;
+      if (clamped == 0) {
+        unawaited(_cancelCrossfade(stopFadingOut: true));
+      }
+      unawaited(_persistSettings());
+      notifyListeners();
+    }
+  }
+
   /// Clears playback history and persists empty state.
   void clearHistory() {
     _history.clear();
@@ -619,124 +673,144 @@ class MusicPlayerController extends ChangeNotifier {
     };
   }
 
-  /// Listens to internal player stream updates.
+  /// Listens to internal player stream updates across both dual-engine players.
   void _initPlayerListeners() {
-    _playerSubscription = _player.playerStateStream.listen((state) {
-      if (_currentSong == null && state.playing) {
-        final song = _getFallbackRestoreSong();
-        if (song != null) {
-          _restoreSongState(song, isPlaying: true);
-          notifyListeners();
-        }
-      }
+    _attachListenersToPlayer(_playerA);
+    _attachListenersToPlayer(_playerB);
+  }
 
-      if (_status == PlayerStatus.loading) {
-        if (state.processingState == ja.ProcessingState.ready) {
-          _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
-          _syncAudioNotification();
-          notifyListeners();
-        } else if (state.processingState == ja.ProcessingState.idle &&
-            _currentSong != null) {
-          _status = PlayerStatus.loading;
-          _syncAudioNotification();
-          notifyListeners();
-        }
-        return;
-      }
-
-      switch (state.processingState) {
-        case ja.ProcessingState.idle:
-          if (_currentSong != null) {
-            _status = PlayerStatus.paused;
-          } else {
-            _status = PlayerStatus.idle;
+  /// Attaches reactive state, position, duration, and buffer listeners to [player].
+  void _attachListenersToPlayer(ja.AudioPlayer player) {
+    _playerSubscriptions.add(
+      player.playerStateStream.listen((state) {
+        if (!identical(player, _activePlayer)) return;
+        if (_currentSong == null && state.playing) {
+          final song = _getFallbackRestoreSong();
+          if (song != null) {
+            _restoreSongState(song, isPlaying: true);
+            notifyListeners();
           }
-          break;
-        case ja.ProcessingState.loading:
-        case ja.ProcessingState.buffering:
-          _status = PlayerStatus.loading;
-          break;
-        case ja.ProcessingState.ready:
-          _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
-          break;
-        case ja.ProcessingState.completed:
-          _onTrackCompleted();
-          break;
-      }
-      _syncAudioNotification();
-      notifyListeners();
-    });
-
-    _player.positionStream.listen((pos) {
-      _position = pos;
-      positionNotifier.value = pos;
-      if (_duration == Duration.zero && _currentSong?.parsedDuration != null) {
-        _duration = _currentSong!.parsedDuration!;
-      }
-      if (_currentSong != null) {
-        behaviorTracker.recordSongPlaybackProgress(
-          _currentSong!,
-          pos,
-          duration,
-        );
-      }
-      if (pos.inSeconds > 0 && pos.inSeconds % 5 == 0) {
-        _syncAudioNotification();
-        unawaited(_persistSettings());
-      }
-      if (_duration > Duration.zero &&
-          (_duration - pos).inSeconds <= 35 &&
-          pos.inSeconds % 10 == 0) {
-        if (!_isPlaylistQueue) {
-          unawaited(ensureAutoplayQueue());
         }
-        _prefetchUpcomingStreams();
-      }
 
-      /// Note: Position ticks only notify positionNotifier listeners.
-      /// We avoid broadcast notifyListeners() to prevent re-rendering the entire app 5-10 times/second.
-    });
+        if (_status == PlayerStatus.loading) {
+          if (state.processingState == ja.ProcessingState.ready) {
+            _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
+            _syncAudioNotification();
+            notifyListeners();
+          } else if (state.processingState == ja.ProcessingState.idle &&
+              _currentSong != null) {
+            _status = PlayerStatus.loading;
+            _syncAudioNotification();
+            notifyListeners();
+          }
+          return;
+        }
 
-    _player.durationStream.listen((dur) {
-      if (dur != null && dur > Duration.zero) {
-        _duration = dur;
+        switch (state.processingState) {
+          case ja.ProcessingState.idle:
+            if (_currentSong != null) {
+              _status = PlayerStatus.paused;
+            } else {
+              _status = PlayerStatus.idle;
+            }
+            break;
+          case ja.ProcessingState.loading:
+          case ja.ProcessingState.buffering:
+            _status = PlayerStatus.loading;
+            break;
+          case ja.ProcessingState.ready:
+            _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
+            break;
+          case ja.ProcessingState.completed:
+            _onTrackCompleted();
+            break;
+        }
+        _syncAudioNotification();
+        notifyListeners();
+      }),
+    );
+
+    _playerSubscriptions.add(
+      player.positionStream.listen((pos) {
+        if (!identical(player, _activePlayer)) return;
+        _position = pos;
+        positionNotifier.value = pos;
+        if (_duration == Duration.zero && _currentSong?.parsedDuration != null) {
+          _duration = _currentSong!.parsedDuration!;
+        }
         if (_currentSong != null) {
-          audioHandler?.setTrackMetadata(
-            id: _currentSong!.id,
-            title: _currentSong!.title,
-            artist: _currentSong!.artist,
-            artUri: _currentSong!.thumbnailUrl,
-            duration: dur,
+          behaviorTracker.recordSongPlaybackProgress(
+            _currentSong!,
+            pos,
+            duration,
           );
         }
-        _syncAudioNotification();
-        notifyListeners();
-      }
-    });
+        if (pos.inSeconds > 0 && pos.inSeconds % 5 == 0) {
+          _syncAudioNotification();
+          unawaited(_persistSettings());
+        }
+        if (_duration > Duration.zero &&
+            (_duration - pos).inSeconds <= 35 &&
+            pos.inSeconds % 10 == 0) {
+          if (!_isPlaylistQueue) {
+            unawaited(ensureAutoplayQueue());
+          }
+          _prefetchUpcomingStreams();
+        }
 
-    _player.bufferedPositionStream.listen((buf) {
-      _bufferedPosition = buf;
-      bufferedPositionNotifier.value = buf;
-    });
+        _evaluateCrossfadeWindow(pos);
+      }),
+    );
 
-    _playingSubscription = _player.playingStream.listen((playing) {
-      if (_currentSong == null && playing) {
-        final song = _getFallbackRestoreSong();
-        if (song != null) {
-          _restoreSongState(song, isPlaying: true);
+    _playerSubscriptions.add(
+      player.durationStream.listen((dur) {
+        if (!identical(player, _activePlayer)) return;
+        if (dur != null && dur > Duration.zero) {
+          _duration = dur;
+          if (_currentSong != null) {
+            audioHandler?.setTrackMetadata(
+              id: _currentSong!.id,
+              title: _currentSong!.title,
+              artist: _currentSong!.artist,
+              artUri: _currentSong!.thumbnailUrl,
+              duration: dur,
+            );
+          }
+          _syncAudioNotification();
           notifyListeners();
         }
-      }
-      if (!playing && _status == PlayerStatus.playing) {
-        _status = PlayerStatus.paused;
-        _syncAudioNotification();
-        notifyListeners();
-      } else if (playing && _status != PlayerStatus.playing) {
-        _status = PlayerStatus.playing;
-        _syncAudioNotification();
-        notifyListeners();
-      }
-    });
+      }),
+    );
+
+    _playerSubscriptions.add(
+      player.bufferedPositionStream.listen((buf) {
+        if (!identical(player, _activePlayer)) return;
+        _bufferedPosition = buf;
+        bufferedPositionNotifier.value = buf;
+      }),
+    );
+
+    _playerSubscriptions.add(
+      player.playingStream.listen((playing) {
+        if (!identical(player, _activePlayer)) return;
+        if (_currentSong == null && playing) {
+          final song = _getFallbackRestoreSong();
+          if (song != null) {
+            _restoreSongState(song, isPlaying: true);
+            notifyListeners();
+          }
+        }
+        if (!playing && _status == PlayerStatus.playing) {
+          _status = PlayerStatus.paused;
+          _syncAudioNotification();
+          notifyListeners();
+        } else if (playing && _status != PlayerStatus.playing) {
+          _status = PlayerStatus.playing;
+          _syncAudioNotification();
+          notifyListeners();
+        }
+      }),
+    );
   }
 
   /// Listens to system audio session events such as headphone disconnects and interruptions.
@@ -907,122 +981,26 @@ class MusicPlayerController extends ChangeNotifier {
     _extractDynamicColors(song.thumbnailUrl);
 
     try {
+      await _cancelCrossfade(stopFadingOut: true);
       await _player.stop();
+      await _player.setVolume(1.0);
 
-      bool loadedSuccessfully = false;
-      Object? lastError;
-
-      /// Check if track has been downloaded for instant offline playback.
-      if (offlineService.isDownloaded(song.id)) {
-        final localPath = offlineService.getLocalAudioPath(song.id);
-        if (localPath != null && File(localPath).existsSync()) {
-          try {
-            final audioSource = ja.AudioSource.uri(
-              Uri.file(localPath),
-              tag: song,
-            );
-            await _player.setAudioSource(
-              audioSource,
-              preload: true,
-              initialPosition: initialPosition,
-            );
-            loadedSuccessfully = true;
-          } catch (offlineErr) {
-            // Silently fall back to streaming without cluttering the debug console
-            // If offline playback fails (e.g. invalid/corrupt audio container or OS permission)
-            offlineService.removeDownload(song.id).ignore();
-          }
-        }
-      }
-
-      if (!loadedSuccessfully) {
-        List<String> candidates;
-        if (song.audioStreamUrl != null && song.audioStreamUrl!.isNotEmpty) {
-          candidates = <String>[song.audioStreamUrl!];
-        } else {
-          candidates = await _extractor.getCandidateStreamUrls(song.id);
-        }
-
-        if (currentSession != _sessionToken) {
-          return;
-        }
-
-        if (candidates.isEmpty) {
-          _status = PlayerStatus.error;
-          _errorMessage = 'Could not load audio stream.';
-          notifyListeners();
-          return;
-        }
-
-        for (final candidateUrl in candidates) {
-          try {
-            final audioSource = ja.AudioSource.uri(
-              Uri.parse(candidateUrl),
-              headers: const <String, String>{
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-                'Referer': 'https://www.youtube.com/',
-              },
-            );
-            await _player
-                .setAudioSource(
-                  audioSource,
-                  preload: true,
-                  initialPosition: initialPosition,
-                )
-                .timeout(const Duration(seconds: 8));
-            song.audioStreamUrl = candidateUrl;
-            loadedSuccessfully = true;
-            break;
-          } catch (candidateErr) {
-            lastError = candidateErr;
-            debugPrint(
-              '[MusicPlayer] Candidate stream $candidateUrl failed: $candidateErr. Trying fallback...',
-            );
-          }
-        }
-      }
-
-      if (!loadedSuccessfully) {
-        /// If cached stream URL expires or gives 403, invalidate cache and re-extract fresh candidates.
-        _extractor.invalidate(song.id);
-        song.audioStreamUrl = null;
-        final freshCandidates = await _extractor.getCandidateStreamUrls(
-          song.id,
-          forceRefresh: true,
-        );
-        if (currentSession != _sessionToken) return;
-
-        for (final freshUrl in freshCandidates) {
-          try {
-            final freshSource = ja.AudioSource.uri(
-              Uri.parse(freshUrl),
-              headers: const <String, String>{
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-                'Referer': 'https://www.youtube.com/',
-              },
-            );
-            await _player
-                .setAudioSource(
-                  freshSource,
-                  preload: true,
-                  initialPosition: initialPosition,
-                )
-                .timeout(const Duration(seconds: 8));
-            song.audioStreamUrl = freshUrl;
-            loadedSuccessfully = true;
-            break;
-          } catch (freshErr) {
-            lastError = freshErr;
-          }
-        }
-      }
+      final loaded = await _loadTrackIntoPlayer(
+        targetPlayer: _player,
+        song: song,
+        isCancelled: () => currentSession != _sessionToken,
+        initialPosition: initialPosition,
+      );
 
       if (currentSession != _sessionToken) {
         return;
       }
 
-      if (!loadedSuccessfully) {
-        throw lastError ?? Exception('All audio streams failed to load.');
+      if (!loaded) {
+        _status = PlayerStatus.error;
+        _errorMessage = 'Could not load audio stream.';
+        notifyListeners();
+        return;
       }
 
       await _player.play();
@@ -1036,6 +1014,323 @@ class MusicPlayerController extends ChangeNotifier {
       _status = PlayerStatus.error;
       _errorMessage = 'Playback failure: $e';
       notifyListeners();
+    }
+  }
+
+  /// Returns HTTP headers matching the YouTube client embedded in [streamUrl].
+  Map<String, String> _headersForStreamUrl(String streamUrl) {
+    final client = Uri.tryParse(streamUrl)?.queryParameters['c']?.toUpperCase();
+    if (client != null && client.startsWith('ANDROID')) {
+      return const <String, String>{
+        'User-Agent':
+            'com.google.android.youtube/19.29.37 (Linux; U; Android 11) gzip',
+      };
+    }
+    if (client == 'IOS') {
+      return const <String, String>{
+        'User-Agent':
+            'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)',
+      };
+    }
+    return const <String, String>{
+      'User-Agent': _playerUserAgent,
+      'Referer': 'https://www.youtube.com/',
+    };
+  }
+
+  /// Resolves and loads offline or streaming audio for [song] into [targetPlayer].
+  Future<bool> _loadTrackIntoPlayer({
+    required ja.AudioPlayer targetPlayer,
+    required SongModel song,
+    required bool Function() isCancelled,
+    Duration? initialPosition,
+  }) async {
+    Object? lastError;
+
+    if (offlineService.isDownloaded(song.id)) {
+      final localPath = offlineService.getLocalAudioPath(song.id);
+      if (localPath != null && File(localPath).existsSync()) {
+        try {
+          final audioSource = ja.AudioSource.uri(
+            Uri.file(localPath),
+            tag: song,
+          );
+          await targetPlayer.setAudioSource(
+            audioSource,
+            preload: true,
+            initialPosition: initialPosition,
+          );
+          return true;
+        } catch (_) {
+          offlineService.removeDownload(song.id).ignore();
+        }
+      }
+    }
+
+    List<String> candidates = (song.audioStreamUrl != null &&
+            song.audioStreamUrl!.isNotEmpty)
+        ? <String>[song.audioStreamUrl!]
+        : await _extractor.getCandidateStreamUrls(song.id);
+
+    if (isCancelled()) return false;
+
+    for (final candidateUrl in candidates) {
+      if (isCancelled()) return false;
+      try {
+        final audioSource = ja.AudioSource.uri(
+          Uri.parse(candidateUrl),
+          headers: _headersForStreamUrl(candidateUrl),
+        );
+        await targetPlayer
+            .setAudioSource(
+              audioSource,
+              preload: true,
+              initialPosition: initialPosition,
+            )
+            .timeout(const Duration(seconds: 8));
+        song.audioStreamUrl = candidateUrl;
+        return true;
+      } catch (candidateErr) {
+        lastError = candidateErr;
+        debugPrint(
+          '[MusicPlayer] Candidate stream $candidateUrl failed: $candidateErr. Trying fallback...',
+        );
+      }
+    }
+
+    _extractor.invalidate(song.id);
+    song.audioStreamUrl = null;
+    final freshCandidates = await _extractor.getCandidateStreamUrls(
+      song.id,
+      forceRefresh: true,
+    );
+    if (isCancelled()) return false;
+
+    for (final freshUrl in freshCandidates) {
+      if (isCancelled()) return false;
+      try {
+        final freshSource = ja.AudioSource.uri(
+          Uri.parse(freshUrl),
+          headers: _headersForStreamUrl(freshUrl),
+        );
+        await targetPlayer
+            .setAudioSource(
+              freshSource,
+              preload: true,
+              initialPosition: initialPosition,
+            )
+            .timeout(const Duration(seconds: 8));
+        song.audioStreamUrl = freshUrl;
+        return true;
+      } catch (freshErr) {
+        lastError = freshErr;
+      }
+    }
+
+    if (lastError != null) {
+      throw lastError;
+    }
+    return false;
+  }
+
+  /// Returns the next song eligible for crossfade without mutating queue index.
+  SongModel? _peekNextSongForCrossfade() {
+    if (_queue.isEmpty) return null;
+    if (_currentIndex + 1 < _queue.length) {
+      return _queue[_currentIndex + 1];
+    }
+    if (_loopMode == LoopMode.all) {
+      return _queue.first;
+    }
+    return null;
+  }
+
+  /// Evaluates playback position to preload or trigger Spotify-style equal-power crossfade.
+  void _evaluateCrossfadeWindow(Duration pos) {
+    if (_crossfadeSeconds <= 0 ||
+        _sleepTimerEndOfTrack ||
+        _loopMode == LoopMode.one ||
+        _status != PlayerStatus.playing ||
+        _isCrossfading) {
+      return;
+    }
+
+    final total = _duration;
+    if (total <= Duration(seconds: _crossfadeSeconds + 4)) {
+      return;
+    }
+
+    final remainingMs = (total - pos).inMilliseconds;
+    if (remainingMs <= 0) return;
+
+    final preloadThresholdMs = (_crossfadeSeconds + 12) * 1000;
+    if (remainingMs <= preloadThresholdMs &&
+        !_isPreloadingNext &&
+        _preloadedNextSong == null) {
+      unawaited(_preloadNextForCrossfade());
+    }
+
+    final triggerThresholdMs = _crossfadeSeconds * 1000;
+    if (remainingMs <= triggerThresholdMs &&
+        pos > const Duration(seconds: 2) &&
+        _preloadedNextSong != null) {
+      final expectedNext = _peekNextSongForCrossfade();
+      if (expectedNext != null && expectedNext.id == _preloadedNextSong!.id) {
+        unawaited(_startCrossfadeTransition(_preloadedNextSong!));
+      } else {
+        _preloadedNextSong = null;
+      }
+    }
+  }
+
+  /// Preloads the upcoming track onto the standby player at zero volume.
+  Future<void> _preloadNextForCrossfade() async {
+    final nextSong = _peekNextSongForCrossfade();
+    if (nextSong == null) return;
+
+    final token = ++_preloadToken;
+    _isPreloadingNext = true;
+    try {
+      final standby = _standbyPlayer;
+      await standby.stop();
+      await standby.setVolume(0.0);
+
+      final loaded = await _loadTrackIntoPlayer(
+        targetPlayer: standby,
+        song: nextSong,
+        isCancelled: () => token != _preloadToken || _crossfadeSeconds <= 0,
+      );
+
+      if (token == _preloadToken && loaded && _crossfadeSeconds > 0) {
+        _preloadedNextSong = nextSong;
+      }
+    } catch (_) {
+      if (token == _preloadToken) {
+        _preloadedNextSong = null;
+      }
+    } finally {
+      if (token == _preloadToken) {
+        _isPreloadingNext = false;
+      }
+    }
+  }
+
+  /// Executes an equal-power (cos/sin) crossfade between active and standby players.
+  Future<void> _startCrossfadeTransition(SongModel incomingSong) async {
+    if (_isCrossfading) return;
+    _isCrossfading = true;
+    _preloadedNextSong = null;
+
+    final outgoingPlayer = _activePlayer;
+    final incomingPlayer = _standbyPlayer;
+    final outgoingSong = _currentSong;
+
+    if (outgoingSong != null) {
+      behaviorTracker.recordSongCompleted(outgoingSong);
+    }
+    behaviorTracker.recordSongPlayStart(incomingSong);
+
+    final nextIndex = (_currentIndex + 1 < _queue.length)
+        ? _currentIndex + 1
+        : 0;
+
+    _activePlayer = incomingPlayer;
+    _fadingOutPlayer = outgoingPlayer;
+    _currentIndex = nextIndex;
+    incomingSong.isLiked = isSongLiked(incomingSong.id);
+    _currentSong = incomingSong;
+
+    _history.removeWhere((s) => s.id == incomingSong.id);
+    _history.insert(0, incomingSong);
+    if (_history.length > 150) {
+      _history.removeRange(150, _history.length);
+    }
+    unawaited(_persistHistory());
+    unawaited(_persistSettings());
+
+    _position = Duration.zero;
+    positionNotifier.value = Duration.zero;
+    _bufferedPosition = Duration.zero;
+    bufferedPositionNotifier.value = Duration.zero;
+    _duration = incomingSong.parsedDuration ?? Duration.zero;
+    _status = PlayerStatus.playing;
+
+    audioHandler?.setTrackMetadata(
+      id: incomingSong.id,
+      title: incomingSong.title,
+      artist: incomingSong.artist,
+      artUri: incomingSong.thumbnailUrl,
+      duration: _duration > Duration.zero ? _duration : null,
+    );
+    _syncAudioNotification();
+    _extractDynamicColors(incomingSong.thumbnailUrl);
+    notifyListeners();
+
+    await incomingPlayer.setVolume(0.0);
+    unawaited(incomingPlayer.play());
+
+    const int tickMs = 50;
+    final int totalSteps = (_crossfadeSeconds * 1000) ~/ tickMs;
+    int step = 0;
+
+    _crossfadeTimer?.cancel();
+    _crossfadeTimer = Timer.periodic(
+      const Duration(milliseconds: tickMs),
+      (Timer timer) async {
+        if (!_isCrossfading || !identical(_activePlayer, incomingPlayer)) {
+          timer.cancel();
+          return;
+        }
+
+        if (_status == PlayerStatus.paused && !incomingPlayer.playing) {
+          return;
+        }
+
+        step++;
+        final double t = (step / totalSteps).clamp(0.0, 1.0);
+
+        /// Equal-power cosine/sine curve prevents midpoint loudness dip.
+        final double outVol = cos(t * pi / 2);
+        final double inVol = sin(t * pi / 2);
+
+        unawaited(outgoingPlayer.setVolume(outVol));
+        unawaited(incomingPlayer.setVolume(inVol));
+
+        if (t >= 1.0) {
+          timer.cancel();
+          _isCrossfading = false;
+          _fadingOutPlayer = null;
+          await incomingPlayer.setVolume(1.0);
+          await outgoingPlayer.stop();
+          await outgoingPlayer.setVolume(1.0);
+          unawaited(ensureAutoplayQueue());
+          _prefetchUpcomingStreams();
+        }
+      },
+    );
+  }
+
+  /// Cancels any pending preload or active crossfade transition cleanly.
+  Future<void> _cancelCrossfade({bool stopFadingOut = true}) async {
+    _preloadToken++;
+    _isPreloadingNext = false;
+    _preloadedNextSong = null;
+    _crossfadeTimer?.cancel();
+    _crossfadeTimer = null;
+
+    if (_isCrossfading) {
+      _isCrossfading = false;
+      await _activePlayer.setVolume(1.0);
+    }
+
+    final fading = _fadingOutPlayer;
+    _fadingOutPlayer = null;
+    if (fading != null && stopFadingOut) {
+      await fading.stop();
+      await fading.setVolume(1.0);
+    } else if (stopFadingOut) {
+      await _standbyPlayer.stop();
+      await _standbyPlayer.setVolume(1.0);
     }
   }
 
@@ -1066,7 +1361,8 @@ class MusicPlayerController extends ChangeNotifier {
       );
       return;
     }
-    await _player.play();
+    await _player.setVolume(1.0);
+    unawaited(_player.play());
     _status = PlayerStatus.playing;
     _syncAudioNotification();
     notifyListeners();
@@ -1074,6 +1370,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Pauses playback.
   Future<void> pause() async {
+    await _cancelCrossfade(stopFadingOut: true);
     await _player.pause();
     _status = PlayerStatus.paused;
     _syncAudioNotification();
@@ -1083,6 +1380,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Stops playback completely, resets position, and updates notification.
   Future<void> stop() async {
+    await _cancelCrossfade(stopFadingOut: true);
     await _player.stop();
     _status = PlayerStatus.idle;
     _position = Duration.zero;
@@ -1124,6 +1422,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Seeks to a specific playback position.
   Future<void> seek(Duration target) async {
+    await _cancelCrossfade(stopFadingOut: true);
     _position = target;
     positionNotifier.value = target;
     _syncAudioNotification();
@@ -1927,6 +2226,10 @@ class MusicPlayerController extends ChangeNotifier {
           );
           _extractor.audioQuality = _audioQuality;
         }
+        final crossfade = decoded['crossfadeSeconds'] as int?;
+        if (crossfade != null) {
+          _crossfadeSeconds = crossfade.clamp(0, 12);
+        }
         final lastSongMap = decoded['lastPlayedSong'] as Map<String, dynamic>?;
         if (lastSongMap != null) {
           final s = SongModel.fromMap(lastSongMap);
@@ -1954,6 +2257,7 @@ class MusicPlayerController extends ChangeNotifier {
       'isDeveloperModeEnabled': _isDeveloperModeEnabled,
       'isBetaChannelEnabled': _isBetaChannelEnabled,
       'audioQuality': _audioQuality.name,
+      'crossfadeSeconds': _crossfadeSeconds,
       if (_currentSong != null) ...<String, Object>{
         'lastPlayedSong': _currentSong!.toMap(),
         'lastPositionMs': _position.inMilliseconds,
@@ -1986,7 +2290,11 @@ class MusicPlayerController extends ChangeNotifier {
     );
     _noisySubscription?.cancel();
     _interruptionSubscription?.cancel();
-    _playingSubscription?.cancel();
+    _crossfadeTimer?.cancel();
+    for (final sub in _playerSubscriptions) {
+      sub.cancel();
+    }
+    _playerSubscriptions.clear();
     _behaviorDebounceTimer?.cancel();
     final bFile = _behaviorFile;
     if (bFile != null) {
@@ -1994,11 +2302,11 @@ class MusicPlayerController extends ChangeNotifier {
     }
     _offlineService?.removeListener(notifyListeners);
     _playlistService?.removeListener(notifyListeners);
-    _playerSubscription?.cancel();
     _sleepTimer?.cancel();
     _sleepTicker?.cancel();
     sleepTimerRemainingNotifier.dispose();
-    _player.dispose();
+    _playerA.dispose();
+    _playerB.dispose();
     _extractor.close();
     positionNotifier.dispose();
     bufferedPositionNotifier.dispose();

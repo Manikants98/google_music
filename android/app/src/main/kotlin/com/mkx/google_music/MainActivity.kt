@@ -137,9 +137,9 @@ class MainActivity : AudioServiceActivity() {
                             @Suppress("DEPRECATION")
                             packageManager.getPackageInfo(packageName, 0)
                         }
-                        result.success(pInfo.versionName ?: "1.0.7-beta.13")
+                        result.success(pInfo.versionName ?: "1.0.8-beta.1")
                     } catch (e: Exception) {
-                        result.success("1.0.7-beta.13")
+                        result.success("1.0.8-beta.1")
                     }
                 }
                 "installApk" -> {
