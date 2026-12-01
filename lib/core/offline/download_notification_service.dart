@@ -6,8 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/music_player_controller.dart';
-import '../update/app_update_dialog.dart';
-import '../update/app_update_service.dart';
+import '../update/app_update_screen.dart';
 import '../../features/player/presentation/now_playing_sheet.dart';
 
 /// Platform channel bridge managing native Android download and playback notification tap routing.
@@ -70,7 +69,7 @@ class DownloadNotificationService {
     });
   }
 
-  /// Opens the App Update Dialog when an update notification or DOWNLOAD action is tapped.
+  /// Opens the App Update screen when an update notification or DOWNLOAD action is tapped.
   static void openAppUpdate({bool autoDownload = false}) {
     Future<void>.delayed(const Duration(milliseconds: 350), () async {
       final navContext = _navKey?.currentContext;
@@ -78,13 +77,9 @@ class DownloadNotificationService {
         try {
           final controller = navContext.read<MusicPlayerController>();
           await controller.initialize();
-          final update = await AppUpdateService.checkForUpdate(
-            includeBeta: controller.isBetaChannelEnabled,
-          );
-          if (update != null && navContext.mounted) {
-            AppUpdateDialog.show(
+          if (navContext.mounted) {
+            await AppUpdateScreen.show(
               navContext,
-              update,
               autoStartDownload: autoDownload,
             );
           }

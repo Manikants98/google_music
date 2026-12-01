@@ -567,18 +567,33 @@ class SleepTimerSheet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Slider(
-                    value: selectedMinutes.toDouble(),
-                    min: 5,
-                    max: 180,
-                    divisions: 35,
-                    activeColor: accent,
-                    label: '$selectedMinutes min',
-                    onChanged: (val) {
-                      setDialogState(() {
-                        selectedMinutes = val.toInt();
-                      });
-                    },
+                  M3ETheme(
+                    data: M3ETheme.of(dialogContext).copyWith(
+                      colorScheme: M3ETheme.of(dialogContext)
+                          .colorScheme
+                          .copyWith(
+                            primary: accent,
+                            secondaryContainer: colorScheme.outlineVariant
+                                .withValues(alpha: 0.35),
+                            onSecondaryContainer: colorScheme.outlineVariant
+                                .withValues(alpha: 0.35),
+                          ),
+                    ),
+                    child: M3ESlider(
+                      value: selectedMinutes.toDouble(),
+                      min: 5,
+                      max: 180,
+                      divisions: 35,
+                      size: M3ESliderSize.xs,
+                      haptic: M3EHapticFeedback.light,
+                      label: '$selectedMinutes min',
+                      semanticLabel: 'Sleep timer duration in minutes',
+                      onChanged: (double val) {
+                        setDialogState(() {
+                          selectedMinutes = val.round();
+                        });
+                      },
+                    ),
                   ),
                 ],
               ),

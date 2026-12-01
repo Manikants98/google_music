@@ -119,7 +119,7 @@ class GoogleMusicApp extends StatelessWidget {
         selector: (_, music) =>
             (mode: music.themeMode, accent: music.dynamicAccentColor),
         builder: (context, themeProps, child) {
-          final font = GoogleFonts.plusJakartaSans().fontFamily;
+          final font = GoogleFonts.poppins().fontFamily;
 
           /// Dynamically seed dark color scheme from active song's artwork accent color.
           final ColorScheme baseDarkScheme = ColorScheme.fromSeed(

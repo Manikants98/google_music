@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../core/audio/audio_quality.dart';
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/offline/download_notification_service.dart';
+import '../../../core/update/app_update_screen.dart';
 import '../../../core/update/app_update_service.dart';
 import '../../player/presentation/sleep_timer_sheet.dart';
 import '../../stats/presentation/stats_screen.dart';
@@ -432,16 +433,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               _SettingsItem(
                 icon: Icons.system_update_rounded,
-                title: 'Check for Updates',
+                title: 'Updates',
                 subtitle: controller.isBetaChannelEnabled
                     ? 'Current: v${AppUpdateService.currentAppVersion} • Beta Channel'
                     : 'Current version: v${AppUpdateService.currentAppVersion}',
-
-                onTap: () => AppUpdateService.checkAndPrompt(
-                  context,
-                  manual: true,
-                  includeBeta: controller.isBetaChannelEnabled,
-                ),
+                onTap: () => AppUpdateScreen.show(context),
               ),
               _SettingsItem(
                 icon: Icons.code_rounded,
@@ -491,7 +487,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 20),
+              padding: const EdgeInsets.only(top: 5, bottom: 20),
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -876,23 +872,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    SliderTheme(
-                      data: SliderTheme.of(ctx).copyWith(
-                        activeTrackColor: accent,
-                        inactiveTrackColor:
-                            colorScheme.outlineVariant.withValues(alpha: 0.4),
-                        thumbColor: accent,
-                        overlayColor: accent.withValues(alpha: 0.16),
+                    M3ETheme(
+                      data: M3ETheme.of(ctx).copyWith(
+                        colorScheme: M3ETheme.of(ctx).colorScheme.copyWith(
+                          primary: accent,
+                          secondaryContainer: colorScheme.outlineVariant
+                              .withValues(alpha: 0.35),
+                          onSecondaryContainer: colorScheme.outlineVariant
+                              .withValues(alpha: 0.35),
+                        ),
                       ),
-                      child: Slider(
+                      child: M3ESlider(
                         value: selectedSeconds.toDouble(),
                         min: 0,
                         max: 12,
                         divisions: 12,
+                        size: M3ESliderSize.xs,
+                        haptic: M3EHapticFeedback.light,
+                        semanticLabel: 'Crossfade duration in seconds',
                         onChanged: (double val) {
                           final next = val.round();
                           if (next != selectedSeconds) {
-                            M3EHaptics.trigger(M3EHapticFeedback.light);
                             setModalState(() => selectedSeconds = next);
                             controller.setCrossfadeSeconds(next);
                           }
@@ -1001,6 +1001,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                _buildAudioQualityRow(
+                  context: modalContext,
+                  quality: AudioQuality.auto,
+                  title: 'Auto',
+                  subtitle: 'Adjusts dynamically based on network conditions',
+                  icon: Icons.auto_awesome_rounded,
+                  selected: controller.audioQuality == AudioQuality.auto,
+                  accent: accent,
+                  colorScheme: colorScheme,
+                  theme: theme,
+                  onTap: () {
+                    M3EHaptics.trigger(M3EHapticFeedback.medium);
+                    controller.setAudioQuality(AudioQuality.auto);
+                    Navigator.of(modalContext).pop();
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text(
+                          'Audio quality set to Auto (Network Adaptive)',
+                        ),
+                        duration: const Duration(seconds: 2),
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    );
+                  },
+                ),
                 _buildAudioQualityRow(
                   context: modalContext,
                   quality: AudioQuality.high,
