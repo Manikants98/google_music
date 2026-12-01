@@ -40,7 +40,6 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   bool _notificationsEnabled = true;
   bool _isChecking = false;
   bool _isDownloading = false;
-  bool _isDowngradeDownload = false;
   bool _autoDownloadTriggered = false;
   double _progress = 0.0;
   int _downloadedBytes = 0;
@@ -116,7 +115,6 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     if (_isDownloading) return;
     setState(() {
       _isDownloading = true;
-      _isDowngradeDownload = false;
       _statusError = null;
       _progress = 0.0;
       _downloadedBytes = 0;
@@ -143,124 +141,6 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             'Download or installation could not start. Please retry.';
       }
     });
-  }
-
-  /// Confirms and downloads the last stable APK into Downloads for manual downgrade.
-  Future<void> _promptAndDownloadStableDowngrade(AppUpdateInfo stable) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
-        final colorScheme = theme.colorScheme;
-        return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 24,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          title: const Text('Downgrade to Last Stable'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: Text(
-              'Android blocks installing an older version directly over a newer build.\n\n'
-              'We will save v${stable.version} (${stable.formattedFileSize}) to your Downloads folder. '
-              'To complete the downgrade, uninstall the current Beta build and tap the saved APK in Downloads.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                height: 1.45,
-              ),
-            ),
-          ),
-          actions: <Widget>[
-            M3EButton(
-              decoration: const M3EButtonDecoration(
-                haptic: M3EHapticFeedback.light,
-              ),
-              style: M3EButtonStyle.text,
-              size: M3EButtonSize.sm,
-              label: const Text('Cancel'),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-            ),
-            const SizedBox(width: 8),
-            M3EButton(
-              decoration: const M3EButtonDecoration(
-                haptic: M3EHapticFeedback.light,
-              ),
-              style: M3EButtonStyle.tonal,
-              size: M3EButtonSize.sm,
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Download Stable'),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    setState(() {
-      _isDownloading = true;
-      _isDowngradeDownload = true;
-      _statusError = null;
-      _progress = 0.0;
-      _downloadedBytes = 0;
-      _totalBytes = stable.fileSizeBytes;
-    });
-
-    final savedPath = await AppUpdateService.downloadApkToDownloads(
-      updateInfo: stable,
-      onProgress: (progress, downloaded, total) {
-        if (!mounted) return;
-        setState(() {
-          _progress = progress;
-          _downloadedBytes = downloaded;
-          _totalBytes = total;
-        });
-      },
-    );
-
-    if (!mounted) return;
-    setState(() {
-      _isDownloading = false;
-      _isDowngradeDownload = false;
-    });
-
-    if (savedPath == null) {
-      setState(() {
-        _statusError = 'Failed to save stable APK to Downloads.';
-      });
-      return;
-    }
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Stable APK Saved'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: Text(
-            'Saved v${stable.version} to:\n$savedPath\n\n'
-            'Uninstall the current Beta version, then open this APK from your file manager to install.',
-          ),
-        ),
-        actions: <Widget>[
-          M3EButton(
-            decoration: const M3EButtonDecoration(
-              haptic: M3EHapticFeedback.light,
-            ),
-            style: M3EButtonStyle.tonal,
-            size: M3EButtonSize.sm,
-            label: const Text('Got it'),
-            onPressed: () => Navigator.of(dialogContext).pop(),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Confirms switching to the Beta channel with an explanation of both channels.
@@ -487,9 +367,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     final isRunningBeta = _currentVersion.toLowerCase().contains('beta');
     final overview = _overview;
     final latestForChannel = overview?.latestForChannel;
-    final latestStable = overview?.latestStable;
     final isUpdateAvailable = overview?.isUpdateAvailable ?? false;
-    final canDowngrade = overview?.canDowngradeToStable ?? false;
 
     return Scaffold(
       backgroundColor: colorScheme.surface.withValues(alpha: 1.0),
@@ -497,35 +375,29 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
         backgroundColor: colorScheme.surface.withValues(alpha: 1.0),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        titleSpacing: 0,
+        title: Text(
+          'Updates',
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 40),
+        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 40),
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Updates',
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  isBetaChannel
-                      ? 'Beta & stable releases and release notes'
-                      : 'Stable releases and release notes',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: Text(
+              isBetaChannel
+                  ? 'Beta & stable releases and release notes'
+                  : 'Stable releases and release notes',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           _buildVersionCard(
             theme: theme,
             colorScheme: colorScheme,
@@ -546,11 +418,8 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             tonalFg: tonalFg,
             subtleButtonBg: subtleButtonBg,
             accent: accent,
-            isBetaChannel: isBetaChannel,
             latestForChannel: latestForChannel,
-            latestStable: latestStable,
             isUpdateAvailable: isUpdateAvailable,
-            canDowngrade: canDowngrade,
           ),
           const SizedBox(height: 14),
           Center(
@@ -738,11 +607,8 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     required Color tonalFg,
     required Color subtleButtonBg,
     required Color accent,
-    required bool isBetaChannel,
     required AppUpdateInfo? latestForChannel,
-    required AppUpdateInfo? latestStable,
     required bool isUpdateAvailable,
-    required bool canDowngrade,
   }) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -758,11 +624,9 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 Text(
-                  _isDowngradeDownload
-                      ? 'Saving stable APK...'
-                      : (_progress >= 1.0
-                            ? 'Opening installer...'
-                            : 'Downloading release...'),
+                  _progress >= 1.0
+                      ? 'Opening installer...'
+                      : 'Downloading release...',
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -860,7 +724,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                   ),
                   label: isUpdateAvailable && latestForChannel != null
                       ? 'Update v${latestForChannel.version}'
-                      : 'Download Latest',
+                      : 'Get Latest',
                   onTap:
                       (_isDownloading ||
                           _isChecking ||
@@ -874,27 +738,6 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               ),
             ],
           ),
-          if (isBetaChannel &&
-              canDowngrade &&
-              latestStable != null) ...<Widget>[
-            const SizedBox(height: 10),
-            _buildPillActionButton(
-              backgroundColor: Colors.transparent,
-              foregroundColor: colorScheme.onSurfaceVariant,
-              icon: Icon(
-                Icons.history_rounded,
-                size: 18,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              label: 'Downgrade to Last Stable (v${latestStable.version})',
-              onTap: (_isDownloading || _isChecking)
-                  ? null
-                  : () {
-                      M3EHaptics.trigger(M3EHapticFeedback.light);
-                      _promptAndDownloadStableDowngrade(latestStable);
-                    },
-            ),
-          ],
         ],
       ),
     );
