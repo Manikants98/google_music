@@ -88,7 +88,8 @@ class ChangelogScreen extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     color: tonalBg,
-                    shape: BoxShape.circle,
+                    shape: BoxShape.rectangle,
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     Icons.new_releases_rounded,
@@ -110,36 +111,9 @@ class ChangelogScreen extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tonalBg,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              release.isBeta ? 'Beta' : 'Stable',
-                              style: TextStyle(
-                                color: tonalFg,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        release.title,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
                       Text(
                         release.fileSizeBytes > 0
                             ? '${_formatDate(release.publishedAt)} • ${release.formattedFileSize}'
