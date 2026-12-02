@@ -25,6 +25,17 @@
     <img src="https://img.shields.io/badge/Material_3-Expressive-6750A4?style=for-the-badge&logo=materialdesign&logoColor=white&labelColor=1e1e2e" alt="Material 3 Expressive" />
   </div>
 
+  <br />
+
+  <div align="center">
+    <a href="https://dart.dev" target="_blank">
+      <img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/built-with/dart/cozy.svg" alt="Built with Dart" />
+    </a>
+    <a href="https://www.android.com" target="_blank">
+      <img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Supported on Android" />
+    </a>
+  </div>
+
 </div>
 
 <hr />
