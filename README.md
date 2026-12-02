@@ -28,12 +28,7 @@
   <br />
 
   <div align="center">
-    <a href="https://dart.dev" target="_blank">
-      <img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/built-with/dart/cozy.svg" alt="Built with Dart" />
-    </a>
-    <a href="https://www.android.com" target="_blank">
-      <img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Supported on Android" />
-    </a>
+    <a href="https://dart.dev" target="_blank"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/built-with/dart/cozy.svg" height="58" alt="Built with Dart" /></a>&nbsp;&nbsp;<a href="https://www.android.com" target="_blank"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" height="58" alt="Supported on Android" /></a>
   </div>
 
 </div>
