@@ -11,6 +11,7 @@
   </p>
 
   <p align="center">
+    <a href="#-showcase"><b>Showcase</b></a> •
     <a href="#-features"><b>Features</b></a> •
     <a href="#-download-now"><b>Download</b></a> •
     <a href="https://github.com/Manikants98/google_music/releases"><b>Releases</b></a> •
@@ -37,6 +38,24 @@
 
 > [!IMPORTANT]
 > **Official Distribution Only:** Google Music is available exclusively via [GitHub Releases](https://github.com/Manikants98/google_music/releases) and its built-in in-app updater. There is no official Google Play Store listing.
+
+---
+
+## 📸 Showcase
+
+<div align="center" id="-showcase">
+
+<img src="assets/screenshots/home.png" alt="Home" width="23%" />
+<img src="assets/screenshots/now_playing.png" alt="Now Playing" width="23%" />
+<img src="assets/screenshots/lyrics.png" alt="Live Lyrics" width="23%" />
+<img src="assets/screenshots/search.png" alt="Search" width="23%" />
+<br />
+<img src="assets/screenshots/library.png" alt="Library" width="23%" />
+<img src="assets/screenshots/playlist.png" alt="Playlist Detail" width="23%" />
+<img src="assets/screenshots/equalizer.png" alt="Equalizer" width="23%" />
+<img src="assets/screenshots/settings.png" alt="Settings" width="23%" />
+
+</div>
 
 ---
 
@@ -157,7 +176,7 @@ Found a bug or have a feature idea?
 - Users are encouraged to support artists through official music platforms.
 - Licensed under the terms in [`LICENSE`](LICENSE).
 
-<div align="center">
+<div align="start">
   <br />
-  <p><b>Crafted by <a href="https://github.com/Manikants98">Mani Kant Sharma</a> • If you enjoy Google Music, consider giving this repo a ⭐</b></p>
+   If you enjoy Google Music, consider giving this repo a ⭐</b></p>
 </div>
