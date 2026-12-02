@@ -56,8 +56,10 @@ class M3EAlbumArt extends StatelessWidget {
     final accent = glowColor ?? colorScheme.primary;
 
     final double iconSize = (effectiveWidth * 0.18).clamp(20.0, 52.0);
-    final double centerCircleSize = (effectiveWidth * 0.36).clamp(36.0, 100.0);
-    final double outerCircleSize = (effectiveWidth * 0.68).clamp(64.0, 200.0);
+    final double centerSize = (effectiveWidth * 0.36).clamp(36.0, 100.0);
+    final double outerSize = (effectiveWidth * 0.68).clamp(64.0, 200.0);
+    final double centerRadius = (centerSize * 0.28).clamp(10.0, 28.0);
+    final double outerRadius = (outerSize * 0.28).clamp(16.0, 56.0);
 
     return Container(
       width: effectiveWidth,
@@ -83,18 +85,18 @@ class M3EAlbumArt extends StatelessWidget {
         children: <Widget>[
           if (effectiveWidth >= 80)
             Container(
-              width: outerCircleSize,
-              height: outerCircleSize,
+              width: outerSize,
+              height: outerSize,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(outerRadius),
                 color: accent.withValues(alpha: isDark ? 0.08 : 0.05),
               ),
             ),
           Container(
-            width: centerCircleSize,
-            height: centerCircleSize,
+            width: centerSize,
+            height: centerSize,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(centerRadius),
               color: accent.withValues(alpha: isDark ? 0.20 : 0.14),
               boxShadow: effectiveWidth >= 100
                   ? <BoxShadow>[

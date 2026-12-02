@@ -19,7 +19,7 @@ class AppUpdateService {
   static const String githubRepo = 'google_music';
 
   /// Active application semantic version name.
-  static const String currentAppVersion = '1.0.8-beta.3';
+  static const String currentAppVersion = '1.0.8-beta.4';
 
   /// Cached version string initialized from package or fallback.
   static String _cachedVersion = currentAppVersion;
@@ -124,6 +124,8 @@ class AppUpdateService {
     } catch (_) {}
   }
 
+  static List<String>? _cachedAbis;
+
   /// Retrieves the active version name from Android package manager or cached fallback.
   static Future<String> getAppVersion() async {
     try {
@@ -136,6 +138,63 @@ class AppUpdateService {
       }
     } catch (_) {}
     return _cachedVersion;
+  }
+
+  /// Retrieves the ordered list of Android ABIs supported by the current device.
+  static Future<List<String>> getSupportedAbis() async {
+    if (_cachedAbis != null) {
+      return _cachedAbis!;
+    }
+    try {
+      final abis = await _channel.invokeListMethod<String>('getSupportedAbis');
+      if (abis != null && abis.isNotEmpty) {
+        _cachedAbis = abis;
+        return abis;
+      }
+    } catch (_) {}
+    return const <String>[];
+  }
+
+  /// Selects the best matching APK asset for [supportedAbis], falling back to a universal APK.
+  static Map<String, dynamic>? _selectBestApkAsset(
+    List<dynamic> assets,
+    List<String> supportedAbis,
+  ) {
+    final apkAssets = <Map<String, dynamic>>[];
+    for (final asset in assets) {
+      if (asset is Map<String, dynamic>) {
+        final name = (asset['name'] ?? '').toString().toLowerCase();
+        if (name.endsWith('.apk')) {
+          apkAssets.add(asset);
+        }
+      }
+    }
+    if (apkAssets.isEmpty) return null;
+
+    for (final abi in supportedAbis) {
+      final lowerAbi = abi.toLowerCase();
+      for (final asset in apkAssets) {
+        final name = (asset['name'] ?? '').toString().toLowerCase();
+        if (name.contains('-$lowerAbi.apk') ||
+            name.contains('_$lowerAbi.apk') ||
+            name.contains(lowerAbi)) {
+          return asset;
+        }
+      }
+    }
+
+    for (final asset in apkAssets) {
+      final name = (asset['name'] ?? '').toString().toLowerCase();
+      if (name == 'google_music.apk' ||
+          name.contains('universal') ||
+          (!name.contains('arm64-v8a') &&
+              !name.contains('armeabi-v7a') &&
+              !name.contains('x86_64'))) {
+        return asset;
+      }
+    }
+
+    return apkAssets.first;
   }
 
   /// Compares two semver strings (e.g. '1.0.1' vs '1.0.0', '1.0.7-beta.13' vs '1.0.7-beta.9').
@@ -188,29 +247,22 @@ class AppUpdateService {
   }
 
   /// Parses a single GitHub Release JSON object into [AppUpdateInfo] if it includes an APK asset.
-  static AppUpdateInfo? _parseReleaseInfo(Map<String, dynamic> releaseData) {
+  static AppUpdateInfo? _parseReleaseInfo(
+    Map<String, dynamic> releaseData, {
+    List<String> supportedAbis = const <String>[],
+  }) {
     final tagName = (releaseData['tag_name'] ?? '').toString();
     if (tagName.isEmpty) return null;
 
     final assets = releaseData['assets'];
     if (assets is! List || assets.isEmpty) return null;
 
-    String? apkDownloadUrl;
-    int apkSize = 0;
+    final selectedAsset = _selectBestApkAsset(assets, supportedAbis);
+    if (selectedAsset == null) return null;
 
-    for (final asset in assets) {
-      if (asset is Map<String, dynamic>) {
-        final assetName = (asset['name'] ?? '').toString().toLowerCase();
-        if (assetName.endsWith('.apk')) {
-          apkDownloadUrl = asset['browser_download_url']?.toString();
-          final rawSize = asset['size'];
-          if (rawSize is num) {
-            apkSize = rawSize.toInt();
-          }
-          break;
-        }
-      }
-    }
+    final apkDownloadUrl = selectedAsset['browser_download_url']?.toString();
+    final rawSize = selectedAsset['size'];
+    final int apkSize = rawSize is num ? rawSize.toInt() : 0;
 
     if (apkDownloadUrl == null || apkDownloadUrl.isEmpty) return null;
 
@@ -261,13 +313,14 @@ class AppUpdateService {
       }
 
       final currentVer = await getAppVersion();
+      final supportedAbis = await getSupportedAbis();
       final dynamic decoded = jsonDecode(response.body);
       if (decoded is! List) return null;
 
       final List<AppUpdateInfo> allReleases = <AppUpdateInfo>[];
       for (final item in decoded) {
         if (item is Map<String, dynamic>) {
-          final parsed = _parseReleaseInfo(item);
+          final parsed = _parseReleaseInfo(item, supportedAbis: supportedAbis);
           if (parsed != null) {
             allReleases.add(parsed);
           }
@@ -419,22 +472,15 @@ class AppUpdateService {
         return null;
       }
 
-      String? apkDownloadUrl;
-      int apkSize = 0;
-
-      for (final asset in assets) {
-        if (asset is Map<String, dynamic>) {
-          final assetName = (asset['name'] ?? '').toString().toLowerCase();
-          if (assetName.endsWith('.apk')) {
-            apkDownloadUrl = asset['browser_download_url']?.toString();
-            final rawSize = asset['size'];
-            if (rawSize is num) {
-              apkSize = rawSize.toInt();
-            }
-            break;
-          }
-        }
+      final supportedAbis = await getSupportedAbis();
+      final selectedAsset = _selectBestApkAsset(assets, supportedAbis);
+      if (selectedAsset == null) {
+        return null;
       }
+
+      final apkDownloadUrl = selectedAsset['browser_download_url']?.toString();
+      final rawSize = selectedAsset['size'];
+      final int apkSize = rawSize is num ? rawSize.toInt() : 0;
 
       if (apkDownloadUrl == null || apkDownloadUrl.isEmpty) {
         return null;
