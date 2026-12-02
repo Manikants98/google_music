@@ -50,9 +50,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  int _developerTapCount = 0;
-  DateTime? _lastTapTime;
-
   /// Displays an expressive floating SnackBar styled dynamically with active theme accent.
   void _showDynamicSnackBar(
     BuildContext context, {
@@ -101,51 +98,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
-  }
-
-  /// Handles 5-tap gesture on application version to unlock developer beta channel.
-  void _handleVersionTap(
-    BuildContext context,
-    MusicPlayerController controller,
-  ) {
-    final now = DateTime.now();
-    if (_lastTapTime == null ||
-        now.difference(_lastTapTime!) > const Duration(seconds: 2)) {
-      _developerTapCount = 0;
-    }
-    _lastTapTime = now;
-    _developerTapCount++;
-
-    if (controller.isDeveloperModeEnabled) {
-      _showDynamicSnackBar(
-        context,
-        message: 'Developer Options are active. Manage in section below.',
-        icon: Icons.info_outline_rounded,
-      );
-      return;
-    }
-
-    if (_developerTapCount >= 5) {
-      _developerTapCount = 0;
-      M3EHaptics.trigger(M3EHapticFeedback.light);
-      controller.setDeveloperMode(true);
-      controller.setBetaChannel(true);
-      _showDynamicSnackBar(
-        context,
-        message: 'Developer Options unlocked. Beta Channel is active.',
-        icon: Icons.developer_mode_rounded,
-        duration: const Duration(seconds: 3),
-      );
-    } else if (_developerTapCount >= 2) {
-      M3EHaptics.trigger(M3EHapticFeedback.light);
-      final remaining = 5 - _developerTapCount;
-      _showDynamicSnackBar(
-        context,
-        message: '$remaining steps away from enabling Developer Options',
-        icon: Icons.touch_app_rounded,
-        duration: const Duration(milliseconds: 700),
-      );
-    }
   }
 
   @override
@@ -468,8 +420,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.music_note_rounded,
                 title: 'Google Music',
                 subtitle: 'Designed & Crafted by Mani Kant Sharma',
-
-                onTap: () => _handleVersionTap(context, controller),
               ),
               _SettingsItem(
                 icon: Icons.system_update_rounded,
@@ -489,43 +439,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          if (controller.isDeveloperModeEnabled)
-            _buildSettingsGroup(
-              context: context,
-              title: 'Developer Options',
-              icon: Icons.developer_mode_rounded,
-              controller: controller,
-              colorScheme: colorScheme,
-              theme: theme,
-              items: <_SettingsItem>[
-                _SettingsItem(
-                  icon: Icons.science_rounded,
-                  title: 'Beta Channel Updates',
-                  subtitle: controller.isBetaChannelEnabled
-                      ? 'Enabled (Turn off to disable & hide this section)'
-                      : 'Disabled',
-                  trailing: Switch(
-                    value: controller.isBetaChannelEnabled,
-                    activeThumbColor: colorScheme.onPrimaryContainer,
-                    activeTrackColor: colorScheme.primaryContainer,
-                    onChanged: (val) {
-                      M3EHaptics.trigger(M3EHapticFeedback.light);
-                      if (!val) {
-                        controller.setBetaChannel(false);
-                        controller.setDeveloperMode(false);
-                        _showDynamicSnackBar(
-                          context,
-                          message: 'Developer Options disabled and hidden.',
-                          icon: Icons.visibility_off_rounded,
-                        );
-                      } else {
-                        controller.setBetaChannel(true);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 5, bottom: 20),
