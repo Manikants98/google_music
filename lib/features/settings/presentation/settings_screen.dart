@@ -263,7 +263,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Dynamic fluid mesh in player',
                 trailing: Switch(
                   value: controller.isLiquidMeshEnabled,
-                  activeThumbColor: accent,
                   onChanged: (bool value) {
                     M3EHaptics.trigger(M3EHapticFeedback.light);
                     controller.setLiquidMeshEnabled(value);
@@ -308,7 +307,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Play similar tracks when queue ends',
                 trailing: Switch(
                   value: controller.isAutoplayEnabled,
-                  activeThumbColor: accent,
                   onChanged: (bool value) {
                     M3EHaptics.trigger(M3EHapticFeedback.light);
                     controller.setAutoplayEnabled(value);
@@ -502,7 +500,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       : 'Disabled',
                   trailing: Switch(
                     value: controller.isBetaChannelEnabled,
-                    activeThumbColor: accent,
                     onChanged: (val) {
                       M3EHaptics.trigger(M3EHapticFeedback.light);
                       if (!val) {
