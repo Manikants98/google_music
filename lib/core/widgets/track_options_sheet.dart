@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/music_player_controller.dart';
+import '../../features/player/presentation/equalizer_sheet.dart';
 import '../../features/player/presentation/sleep_timer_sheet.dart';
 import '../../features/playlist/presentation/add_to_playlist_sheet.dart';
 import '../../models/song_model.dart';
@@ -159,6 +160,20 @@ class TrackOptionsSheet extends StatelessWidget {
               onTap: () {
                 Navigator.of(context).pop();
                 controller.toggleLike(song);
+              },
+            ),
+            _buildOptionTile(
+              context: context,
+              icon: Icons.equalizer_rounded,
+              title: 'Equalizer',
+              subtitle: controller.isEqualizerEnabled
+                  ? '${controller.eqPreset.label} • Active'
+                  : 'Audio presets & loudness boost',
+              accent: controller.isEqualizerEnabled ? accent : null,
+              colorScheme: colorScheme,
+              onTap: () {
+                Navigator.of(context).pop();
+                EqualizerSheet.show(context);
               },
             ),
             _buildOptionTile(

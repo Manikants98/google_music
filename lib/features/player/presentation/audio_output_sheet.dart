@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/audio/audio_route_service.dart';
 import '../../../core/audio/music_player_controller.dart';
+import '../../../core/widgets/m3e_widgets.dart';
 
 /// Modal sheet displaying the current audio output route and connected speakers/headphones.
 class AudioOutputSheet extends StatelessWidget {
@@ -40,58 +41,15 @@ class AudioOutputSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+              M3ESheetHeader(
+                icon: Icons.speaker_group_rounded,
+                title: 'Audio Output',
+                subtitle: 'Listening on current device or speaker',
+                trailing: IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  color: colorScheme.onSurfaceVariant,
+                  onPressed: () => Navigator.pop(context),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.16),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.speaker_group_rounded,
-                      color: accent,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'Audio Output',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        Text(
-                          'Listening on current device or speaker',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    color: colorScheme.onSurfaceVariant,
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
               ),
               const SizedBox(height: 20),
               Text(

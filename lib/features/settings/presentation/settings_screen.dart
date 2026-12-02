@@ -9,6 +9,7 @@ import '../../../core/theme/app_font.dart';
 import '../../../core/update/app_update_screen.dart';
 import '../../../core/update/app_update_service.dart';
 import '../../../core/widgets/m3e_widgets.dart';
+import '../../player/presentation/equalizer_sheet.dart';
 import '../../player/presentation/sleep_timer_sheet.dart';
 import '../../stats/presentation/stats_screen.dart';
 
@@ -258,18 +259,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 onTap: () => _showFontModal(context, controller),
               ),
-              _SettingsItem(
-                icon: Icons.waves_rounded,
-                title: 'Liquid Background',
-                subtitle: 'Dynamic fluid mesh in player',
-                trailing: Switch(
-                  value: controller.isLiquidMeshEnabled,
-                  onChanged: (bool value) {
-                    M3EHaptics.trigger(M3EHapticFeedback.light);
-                    controller.setLiquidMeshEnabled(value);
-                  },
-                ),
-              ),
             ],
           ),
           _buildSettingsGroup(
@@ -308,6 +297,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Play similar tracks when queue ends',
                 trailing: Switch(
                   value: controller.isAutoplayEnabled,
+                  activeThumbColor: colorScheme.onPrimaryContainer,
+                  activeTrackColor: colorScheme.primaryContainer,
                   onChanged: (bool value) {
                     M3EHaptics.trigger(M3EHapticFeedback.light);
                     controller.setAutoplayEnabled(value);
@@ -367,6 +358,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
+              ),
+              _SettingsItem(
+                icon: Icons.equalizer_rounded,
+                title: 'Equalizer',
+                subtitle: controller.isEqualizerEnabled
+                    ? '${controller.eqPreset.label} • ${controller.loudnessBoostDb > 0.05 ? '+${controller.loudnessBoostDb.toStringAsFixed(1)} dB Boost' : 'Active'}'
+                    : '5-band EQ presets & loudness boost',
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    controller.isEqualizerEnabled
+                        ? controller.eqPreset.label.toUpperCase()
+                        : 'OFF',
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                onTap: () => EqualizerSheet.show(context),
               ),
               _SettingsItem(
                 icon: Icons.bedtime_outlined,
@@ -501,6 +521,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       : 'Disabled',
                   trailing: Switch(
                     value: controller.isBetaChannelEnabled,
+                    activeThumbColor: colorScheme.onPrimaryContainer,
+                    activeTrackColor: colorScheme.primaryContainer,
                     onChanged: (val) {
                       M3EHaptics.trigger(M3EHapticFeedback.light);
                       if (!val) {
@@ -597,14 +619,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               itemCount: items.length,
               itemBuilder: (BuildContext context, int index) {
                 final item = items[index];
-                return InkWell(
-                  onTap: item.onTap != null
-                      ? () {
-                          M3EHaptics.trigger(M3EHapticFeedback.light);
-                          item.onTap!();
-                        }
-                      : null,
-                  child: Padding(
+                final isFirst = index == 0;
+                final isLast = index == items.length - 1;
+                final itemRadius = BorderRadius.vertical(
+                  top: Radius.circular(isFirst ? 12 : 4),
+                  bottom: Radius.circular(isLast ? 12 : 4),
+                );
+                return ClipRRect(
+                  borderRadius: itemRadius,
+                  child: InkWell(
+                    borderRadius: itemRadius,
+                    onTap: item.onTap != null
+                        ? () {
+                            M3EHaptics.trigger(M3EHapticFeedback.light);
+                            item.onTap!();
+                          }
+                        : null,
+                    child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 12,
@@ -648,6 +679,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
                   ),
+                ),
                 );
               },
             ),
@@ -680,35 +712,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    'App Font',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    'Choose typography family applied across the entire app.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: M3ESheetHeader(
+                    icon: Icons.text_fields_rounded,
+                    title: 'App Font',
+                    subtitle:
+                        'Choose typography family applied across the entire app.',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1102,35 +1112,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    'Streaming Audio Quality',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    'Select streaming bitrate preference across WiFi and cellular networks.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: M3ESheetHeader(
+                    icon: Icons.graphic_eq_rounded,
+                    title: 'Streaming Audio Quality',
+                    subtitle:
+                        'Select streaming bitrate preference across WiFi and cellular networks.',
                   ),
                 ),
                 const SizedBox(height: 12),

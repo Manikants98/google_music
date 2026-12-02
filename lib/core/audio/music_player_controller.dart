@@ -21,6 +21,7 @@ import '../offline/offline_download_service.dart';
 import '../playlist/playlist_service.dart';
 import '../theme/app_font.dart';
 import '../update/app_update_service.dart';
+import 'audio_equalizer_preset.dart';
 import 'audio_quality.dart';
 import 'audio_route_service.dart';
 import 'music_audio_handler.dart';
@@ -31,16 +32,27 @@ class MusicPlayerController extends ChangeNotifier {
   static const String _playerUserAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 
+  final ja.AndroidEqualizer _equalizerA = ja.AndroidEqualizer();
+  final ja.AndroidLoudnessEnhancer _loudnessA = ja.AndroidLoudnessEnhancer();
+  final ja.AndroidEqualizer _equalizerB = ja.AndroidEqualizer();
+  final ja.AndroidLoudnessEnhancer _loudnessB = ja.AndroidLoudnessEnhancer();
+
   /// Primary audio streaming engine A.
-  final ja.AudioPlayer _playerA = ja.AudioPlayer(
+  late final ja.AudioPlayer _playerA = ja.AudioPlayer(
     userAgent: _playerUserAgent,
     useProxyForRequestHeaders: false,
+    audioPipeline: ja.AudioPipeline(
+      androidAudioEffects: <ja.AndroidAudioEffect>[_loudnessA, _equalizerA],
+    ),
   );
 
   /// Secondary audio streaming engine B used for seamless equal-power crossfades.
-  final ja.AudioPlayer _playerB = ja.AudioPlayer(
+  late final ja.AudioPlayer _playerB = ja.AudioPlayer(
     userAgent: _playerUserAgent,
     useProxyForRequestHeaders: false,
+    audioPipeline: ja.AudioPipeline(
+      androidAudioEffects: <ja.AndroidAudioEffect>[_loudnessB, _equalizerB],
+    ),
   );
 
   /// Currently foregrounded audio player.
@@ -212,9 +224,6 @@ class MusicPlayerController extends ChangeNotifier {
   /// Whether autoplay continuous recommendation is enabled.
   bool _isAutoplayEnabled = true;
 
-  /// Whether fluid animated liquid mesh background is enabled in Now Playing.
-  bool _isLiquidMeshEnabled = true;
-
   /// Whether developer beta mode is unlocked via 5-tap gesture.
   bool _isDeveloperModeEnabled = false;
 
@@ -226,6 +235,33 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Active application typography family preference.
   AppFontFamily _appFont = AppFontFamily.plusJakartaSans;
+
+  /// Whether in-app equalizer & loudness boost are active.
+  bool _isEqualizerEnabled = false;
+
+  /// Active equalizer preset.
+  EqualizerPreset _eqPreset = EqualizerPreset.flat;
+
+  /// Current 5-band decibel gains.
+  List<double> _eqBandGains = List<double>.filled(5, 0.0);
+
+  /// Center frequencies in Hz for each equalizer band.
+  List<double> _eqBandFrequenciesHz = const <double>[
+    60,
+    230,
+    910,
+    3600,
+    14000,
+  ];
+
+  /// Minimum supported EQ band gain in decibels.
+  double _eqMinDb = -15.0;
+
+  /// Maximum supported EQ band gain in decibels.
+  double _eqMaxDb = 15.0;
+
+  /// Extra loudness boost in decibels (0.0 = Off, up to 10.0 dB).
+  double _loudnessBoostDb = 0.0;
 
   /// Crossfade duration in seconds (0 = Off, up to 12s).
   int _crossfadeSeconds = 0;
@@ -324,6 +360,7 @@ class MusicPlayerController extends ChangeNotifier {
       unawaited(
         AppUpdateService.syncPreferences(includeBeta: _isBetaChannelEnabled),
       );
+      unawaited(_initEqualizerParameters());
 
       if (_currentSong == null) {
         final songToRestore = _getFallbackRestoreSong();
@@ -498,18 +535,6 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Whether fluid animated liquid mesh background is enabled in Now Playing.
-  bool get isLiquidMeshEnabled => _isLiquidMeshEnabled;
-
-  /// Sets animated liquid mesh background state and persists choice.
-  void setLiquidMeshEnabled(bool enabled) {
-    if (_isLiquidMeshEnabled != enabled) {
-      _isLiquidMeshEnabled = enabled;
-      unawaited(_persistSettings());
-      notifyListeners();
-    }
-  }
-
   /// Whether developer beta mode is unlocked.
   bool get isDeveloperModeEnabled => _isDeveloperModeEnabled;
 
@@ -561,6 +586,156 @@ class MusicPlayerController extends ChangeNotifier {
       _extractor.audioQuality = quality;
       unawaited(_persistSettings());
       notifyListeners();
+    }
+  }
+
+  /// Whether the in-app equalizer is enabled.
+  bool get isEqualizerEnabled => _isEqualizerEnabled;
+
+  /// Active equalizer preset.
+  EqualizerPreset get eqPreset => _eqPreset;
+
+  /// Unmodifiable copy of current band gains in decibels.
+  List<double> get eqBandGains => List<double>.unmodifiable(_eqBandGains);
+
+  /// Unmodifiable copy of equalizer center frequencies in Hz.
+  List<double> get eqBandFrequenciesHz =>
+      List<double>.unmodifiable(_eqBandFrequenciesHz);
+
+  /// Minimum decibel gain supported by the equalizer.
+  double get eqMinDb => _eqMinDb;
+
+  /// Maximum decibel gain supported by the equalizer.
+  double get eqMaxDb => _eqMaxDb;
+
+  /// Active loudness boost gain in decibels (0.0..10.0).
+  double get loudnessBoostDb => _loudnessBoostDb;
+
+  /// Toggles the in-app equalizer and syncs both audio pipelines.
+  void setEqualizerEnabled(bool enabled) {
+    if (_isEqualizerEnabled != enabled) {
+      _isEqualizerEnabled = enabled;
+      unawaited(_syncEqualizerEffects());
+      unawaited(_persistSettings());
+      notifyListeners();
+    }
+  }
+
+  /// Applies a built-in [preset] across all equalizer bands.
+  void setEqualizerPreset(EqualizerPreset preset) {
+    _eqPreset = preset;
+    if (preset != EqualizerPreset.custom) {
+      final presetGains = preset.gainsDb;
+      _eqBandGains = List<double>.generate(
+        _eqBandFrequenciesHz.length,
+        (i) => (i < presetGains.length ? presetGains[i] : 0.0).clamp(
+          _eqMinDb,
+          _eqMaxDb,
+        ),
+      );
+    }
+    unawaited(_syncEqualizerEffects());
+    unawaited(_persistSettings());
+    notifyListeners();
+  }
+
+  /// Updates an individual EQ band [index] to [gainDb] and marks preset as custom.
+  void setEqualizerBandGain(int index, double gainDb) {
+    if (index < 0 || index >= _eqBandGains.length) return;
+    final clamped = gainDb.clamp(_eqMinDb, _eqMaxDb);
+    final updated = List<double>.from(_eqBandGains);
+    updated[index] = clamped;
+    _eqBandGains = updated;
+    _eqPreset = EqualizerPreset.custom;
+    unawaited(_syncEqualizerEffects());
+    unawaited(_persistSettings());
+    notifyListeners();
+  }
+
+  /// Sets loudness boost gain in decibels (0.0..10.0).
+  void setLoudnessBoostDb(double gainDb) {
+    final clamped = gainDb.clamp(0.0, 10.0);
+    if ((_loudnessBoostDb - clamped).abs() >= 0.05) {
+      _loudnessBoostDb = clamped;
+      unawaited(_syncEqualizerEffects());
+      unawaited(_persistSettings());
+      notifyListeners();
+    }
+  }
+
+  /// Resets equalizer bands to Flat (0 dB) and loudness boost to 0 dB.
+  void resetEqualizer() {
+    _eqPreset = EqualizerPreset.flat;
+    _eqBandGains = List<double>.filled(_eqBandFrequenciesHz.length, 0.0);
+    _loudnessBoostDb = 0.0;
+    unawaited(_syncEqualizerEffects());
+    unawaited(_persistSettings());
+    notifyListeners();
+  }
+
+  /// Reads device equalizer band bounds/frequencies once Android pipelines activate.
+  Future<void> _initEqualizerParameters() async {
+    if (!Platform.isAndroid) return;
+    await _syncEqualizerEffects();
+    for (final eq in <ja.AndroidEqualizer>[_equalizerA, _equalizerB]) {
+      unawaited(
+        eq.parameters
+            .then((params) {
+              if (params.bands.isNotEmpty) {
+                _eqMinDb = params.minDecibels;
+                _eqMaxDb = params.maxDecibels;
+                _eqBandFrequenciesHz = params.bands
+                    .map((b) => b.centerFrequency)
+                    .toList();
+                if (_eqBandGains.length != params.bands.length) {
+                  _eqBandGains = List<double>.generate(
+                    params.bands.length,
+                    (i) => i < _eqBandGains.length ? _eqBandGains[i] : 0.0,
+                  );
+                }
+                notifyListeners();
+              }
+              return _applyGainsToEqualizer(eq, params);
+            })
+            .catchError((_) {}),
+      );
+    }
+  }
+
+  /// Applies active gains, enabled flags, and loudness boost to both players.
+  Future<void> _syncEqualizerEffects() async {
+    if (!Platform.isAndroid) return;
+    for (final eq in <ja.AndroidEqualizer>[_equalizerA, _equalizerB]) {
+      try {
+        await eq.setEnabled(_isEqualizerEnabled);
+        final params = await eq.parameters.timeout(
+          const Duration(milliseconds: 50),
+        );
+        await _applyGainsToEqualizer(eq, params);
+      } catch (_) {}
+    }
+    for (final loudness in <ja.AndroidLoudnessEnhancer>[
+      _loudnessA,
+      _loudnessB,
+    ]) {
+      try {
+        final active = _isEqualizerEnabled && _loudnessBoostDb > 0.05;
+        await loudness.setEnabled(active);
+        await loudness.setTargetGain(_isEqualizerEnabled ? _loudnessBoostDb : 0);
+      } catch (_) {}
+    }
+  }
+
+  /// Writes band gains from [_eqBandGains] onto [params.bands].
+  Future<void> _applyGainsToEqualizer(
+    ja.AndroidEqualizer eq,
+    ja.AndroidEqualizerParameters params,
+  ) async {
+    for (int i = 0; i < params.bands.length; i++) {
+      final gain = i < _eqBandGains.length ? _eqBandGains[i] : 0.0;
+      await params.bands[i].setGain(
+        gain.clamp(params.minDecibels, params.maxDecibels),
+      );
     }
   }
 
@@ -2284,10 +2459,6 @@ class MusicPlayerController extends ChangeNotifier {
         if (autoplay != null) {
           _isAutoplayEnabled = autoplay;
         }
-        final liquidMesh = decoded['isLiquidMeshEnabled'] as bool?;
-        if (liquidMesh != null) {
-          _isLiquidMeshEnabled = liquidMesh;
-        }
         final devMode = decoded['isDeveloperModeEnabled'] as bool?;
         if (devMode != null) {
           _isDeveloperModeEnabled = devMode;
@@ -2318,6 +2489,27 @@ class MusicPlayerController extends ChangeNotifier {
             orElse: () => AppFontFamily.plusJakartaSans,
           );
         }
+        final eqEnabled = decoded['isEqualizerEnabled'] as bool?;
+        if (eqEnabled != null) {
+          _isEqualizerEnabled = eqEnabled;
+        }
+        final eqPresetName = decoded['eqPreset'] as String?;
+        if (eqPresetName != null) {
+          _eqPreset = EqualizerPreset.values.firstWhere(
+            (EqualizerPreset p) => p.name == eqPresetName,
+            orElse: () => EqualizerPreset.flat,
+          );
+        }
+        final rawGains = decoded['eqBandGains'] as List<dynamic>?;
+        if (rawGains != null && rawGains.isNotEmpty) {
+          _eqBandGains = rawGains
+              .map((e) => (e is num ? e.toDouble() : 0.0).clamp(-15.0, 15.0))
+              .toList();
+        }
+        final loudnessDb = decoded['loudnessBoostDb'] as num?;
+        if (loudnessDb != null) {
+          _loudnessBoostDb = loudnessDb.toDouble().clamp(0.0, 10.0);
+        }
         final lastSongMap = decoded['lastPlayedSong'] as Map<String, dynamic>?;
         if (lastSongMap != null) {
           final s = SongModel.fromMap(lastSongMap);
@@ -2341,12 +2533,15 @@ class MusicPlayerController extends ChangeNotifier {
     final data = <String, Object>{
       'themeMode': _themeMode.name,
       'isAutoplayEnabled': _isAutoplayEnabled,
-      'isLiquidMeshEnabled': _isLiquidMeshEnabled,
       'isDeveloperModeEnabled': _isDeveloperModeEnabled,
       'isBetaChannelEnabled': _isBetaChannelEnabled,
       'audioQuality': _audioQuality.name,
       'appFont': _appFont.name,
       'crossfadeSeconds': _crossfadeSeconds,
+      'isEqualizerEnabled': _isEqualizerEnabled,
+      'eqPreset': _eqPreset.name,
+      'eqBandGains': _eqBandGains,
+      'loudnessBoostDb': _loudnessBoostDb,
       if (_currentSong != null) ...<String, Object>{
         'lastPlayedSong': _currentSong!.toMap(),
         'lastPositionMs': _position.inMilliseconds,

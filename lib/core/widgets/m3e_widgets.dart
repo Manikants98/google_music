@@ -1248,3 +1248,89 @@ class M3ETonalIcon extends StatelessWidget {
     );
   }
 }
+
+/// Unified Material 3 Expressive bottom sheet header with drag handle, icon, title, and subtitle.
+class M3ESheetHeader extends StatelessWidget {
+  /// Optional leading icon displayed in an [M3ETonalIcon] badge.
+  final IconData? icon;
+
+  /// Primary sheet headline.
+  final String title;
+
+  /// Descriptive subtitle beneath [title].
+  final String? subtitle;
+
+  /// Optional trailing action widget(s) aligned to the right.
+  final Widget? trailing;
+
+  /// Creates a unified bottom sheet header.
+  const M3ESheetHeader({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Center(
+          child: Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: colorScheme.outlineVariant,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              M3ETonalIcon(icon: icon!, size: 38, iconSize: 20),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                  if (subtitle != null) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...<Widget>[
+              const SizedBox(width: 8),
+              trailing!,
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
