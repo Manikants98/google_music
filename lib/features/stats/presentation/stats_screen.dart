@@ -29,7 +29,6 @@ class StatsScreen extends StatelessWidget {
     final formattedTime = durationHours > 0
         ? '${durationHours}h ${durationRemainingMins}m'
         : '$totalMinutes mins';
-    '${(totalMinutes).toString().padLeft(2, '0')}:${(totalListenSeconds % 60).toString().padLeft(2, '0')}';
 
     final totalPlays = tracker.totalPlays;
     final uniqueSongs = tracker.uniqueSongsCount;

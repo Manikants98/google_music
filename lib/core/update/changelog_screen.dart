@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/music_player_controller.dart';
+import '../widgets/m3e_widgets.dart';
 import 'app_update_info.dart';
 
 /// Dedicated full-screen release notes viewer styled with calm muted tonal surfaces.
@@ -83,19 +84,10 @@ class ChangelogScreen extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: tonalBg,
-                    shape: BoxShape.rectangle,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.new_releases_rounded,
-                    size: 20,
-                    color: tonalFg,
-                  ),
+                M3ETonalIcon(
+                  icon: Icons.new_releases_rounded,
+                  size: 44,
+                  iconSize: 20,
                 ),
                 const SizedBox(width: 16),
                 Expanded(

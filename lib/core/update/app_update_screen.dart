@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/music_player_controller.dart';
+import '../widgets/m3e_widgets.dart';
 import 'app_update_info.dart';
 import 'app_update_service.dart';
 import 'changelog_screen.dart';
@@ -526,21 +527,12 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: tonalBg,
-              shape: BoxShape.rectangle,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              isUpdateAvailable
-                  ? Icons.system_update_rounded
-                  : Icons.history_rounded,
-              size: 22,
-              color: tonalFg,
-            ),
+          M3ETonalIcon(
+            icon: isUpdateAvailable
+                ? Icons.system_update_rounded
+                : Icons.history_rounded,
+            size: 44,
+            iconSize: 22,
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -812,21 +804,12 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: tonalBg,
-                  shape: BoxShape.rectangle,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  isNotif
-                      ? Icons.notifications_active_outlined
-                      : Icons.tune_rounded,
-                  size: 20,
-                  color: tonalFg,
-                ),
+              M3ETonalIcon(
+                icon: isNotif
+                    ? Icons.notifications_active_outlined
+                    : Icons.tune_rounded,
+                size: 44,
+                iconSize: 20,
               ),
               const SizedBox(width: 16),
               Expanded(

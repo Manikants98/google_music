@@ -195,7 +195,10 @@ class M3EAlbumArt extends StatelessWidget {
                   return CachedNetworkImage(
                     imageUrl: fallbackUrl,
                     memCacheWidth: (effectiveWidth * 2).toInt().clamp(80, 500),
-                    memCacheHeight: (effectiveHeight * 2).toInt().clamp(80, 500),
+                    memCacheHeight: (effectiveHeight * 2).toInt().clamp(
+                      80,
+                      500,
+                    ),
                     fit: BoxFit.cover,
                     placeholder: (context, url) => _buildPlaceholder(
                       context,
@@ -1185,6 +1188,63 @@ class _M3EMarqueeTextState extends State<M3EMarqueeText>
           ),
         );
       },
+    );
+  }
+}
+
+/// Muted tonal rounded icon badge styled consistently across Google Music screens.
+class M3ETonalIcon extends StatelessWidget {
+  /// Icon glyph displayed inside the badge.
+  final IconData icon;
+
+  /// Outer container dimension (defaults to 40).
+  final double size;
+
+  /// Icon glyph size (defaults to 20).
+  final double iconSize;
+
+  /// Corner radius when [isCircle] is false (defaults to 12).
+  final double radius;
+
+  /// Whether to render a circular container instead of a rounded rectangle.
+  final bool isCircle;
+
+  /// Optional background color override (defaults to `colorScheme.primary.withValues(alpha: 0.14)`).
+  final Color? backgroundColor;
+
+  /// Optional foreground icon color override (defaults to `colorScheme.primary`).
+  final Color? iconColor;
+
+  /// Creates an M3E muted tonal icon badge.
+  const M3ETonalIcon({
+    super.key,
+    required this.icon,
+    this.size = 40,
+    this.iconSize = 20,
+    this.radius = 12,
+    this.isCircle = false,
+    this.backgroundColor,
+    this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: backgroundColor ?? colorScheme.primary.withValues(alpha: 0.14),
+        shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: isCircle ? null : BorderRadius.circular(radius),
+      ),
+      child: Center(
+        child: Icon(
+          icon,
+          size: iconSize,
+          color: iconColor ?? colorScheme.primary,
+        ),
+      ),
     );
   }
 }

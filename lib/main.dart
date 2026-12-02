@@ -159,8 +159,8 @@ class GoogleMusicApp extends StatelessWidget {
           );
 
           final Color darkTonalBg = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.34),
-            baseDarkScheme.surfaceContainerHighest,
+            themeProps.accent.withValues(alpha: 0.46),
+            const Color(0xFF1B1619),
           );
 
           final Color darkTonalFg = Colors.white.withValues(alpha: 0.94);

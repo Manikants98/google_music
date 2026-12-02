@@ -8,6 +8,7 @@ import '../../../core/offline/download_notification_service.dart';
 import '../../../core/theme/app_font.dart';
 import '../../../core/update/app_update_screen.dart';
 import '../../../core/update/app_update_service.dart';
+import '../../../core/widgets/m3e_widgets.dart';
 import '../../player/presentation/sleep_timer_sheet.dart';
 import '../../stats/presentation/stats_screen.dart';
 
@@ -610,21 +611,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     child: Row(
                       children: <Widget>[
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              item.icon,
-                              size: 20,
-                              color: colorScheme.onPrimaryContainer,
-                            ),
-                          ),
-                        ),
+                        M3ETonalIcon(icon: item.icon),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -741,22 +728,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       child: Row(
                         children: <Widget>[
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? accent.withValues(alpha: 0.15)
-                                  : colorScheme.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Center(
-                              child: Icon(
-                                Icons.font_download_rounded,
-                                size: 20,
-                                color: selected ? accent : colorScheme.onSurface,
-                              ),
-                            ),
+                          M3ETonalIcon(
+                            icon: Icons.font_download_rounded,
+                            size: 38,
+                            backgroundColor: selected
+                                ? colorScheme.primaryContainer
+                                : colorScheme.surfaceContainerHigh,
+                            iconColor: selected
+                                ? colorScheme.onPrimaryContainer
+                                : colorScheme.onSurface,
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -908,22 +888,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(
           children: <Widget>[
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: selected
-                    ? accent.withValues(alpha: 0.15)
-                    : colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Center(
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? accent : colorScheme.onSurface,
-                ),
-              ),
+            M3ETonalIcon(
+              icon: icon,
+              size: 38,
+              backgroundColor: selected
+                  ? colorScheme.primaryContainer
+                  : colorScheme.surfaceContainerHigh,
+              iconColor: selected
+                  ? colorScheme.onPrimaryContainer
+                  : colorScheme.onSurface,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -1305,22 +1278,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(
           children: <Widget>[
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: selected
-                    ? accent.withValues(alpha: 0.15)
-                    : colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Center(
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? accent : colorScheme.onSurface,
-                ),
-              ),
+            M3ETonalIcon(
+              icon: icon,
+              size: 38,
+              backgroundColor: selected
+                  ? colorScheme.primaryContainer
+                  : colorScheme.surfaceContainerHigh,
+              iconColor: selected
+                  ? colorScheme.onPrimaryContainer
+                  : colorScheme.onSurface,
             ),
             const SizedBox(width: 14),
             Expanded(

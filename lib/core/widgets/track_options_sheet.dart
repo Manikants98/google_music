@@ -202,20 +202,12 @@ class TrackOptionsSheet extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
           children: <Widget>[
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Center(
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: accent ?? colorScheme.onSurface,
-                ),
-              ),
+            M3ETonalIcon(
+              icon: icon,
+              size: 38,
+              iconSize: 20,
+              radius: 10,
+              iconColor: accent,
             ),
             const SizedBox(width: 14),
             Expanded(
