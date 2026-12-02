@@ -52,6 +52,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   int _developerTapCount = 0;
   DateTime? _lastTapTime;
+  bool _showGroupShadow = true;
 
   /// Displays an expressive floating SnackBar styled dynamically with active theme accent.
   void _showDynamicSnackBar(
@@ -174,6 +175,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
+        actions: <Widget>[
+          Padding(
+            padding: EdgeInsets.only(right: isDesktop ? 24 : 12),
+            child: M3EChip(
+              label: _showGroupShadow ? 'Shadow On' : 'Shadow Off',
+              type: M3EChipType.filter,
+              selected: _showGroupShadow,
+              onPressed: () {
+                M3EHaptics.trigger(M3EHapticFeedback.light);
+                setState(() => _showGroupShadow = !_showGroupShadow);
+              },
+            ),
+          ),
+        ],
       ),
       body: CustomScrollView(
         slivers: <Widget>[
@@ -610,78 +625,96 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
-            child: M3EList(
-              color: colorScheme.surfaceContainerLow,
-              outerRadius: 12,
-              innerRadius: 4,
-              gap: 2,
-              haptic: M3EHapticFeedback.light,
-              itemCount: items.length,
-              itemBuilder: (BuildContext context, int index) {
-                final item = items[index];
-                final isFirst = index == 0;
-                final isLast = index == items.length - 1;
-                final itemRadius = BorderRadius.vertical(
-                  top: Radius.circular(isFirst ? 12 : 4),
-                  bottom: Radius.circular(isLast ? 12 : 4),
-                );
-                return ClipRRect(
-                  borderRadius: itemRadius,
-                  child: InkWell(
-                    borderRadius: itemRadius,
-                    onTap: item.onTap != null
-                        ? () {
-                            M3EHaptics.trigger(M3EHapticFeedback.light);
-                            item.onTap!();
-                          }
-                        : null,
-                    child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        M3ETonalIcon(icon: item.icon),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                item.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  letterSpacing: -0.1,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item.subtitle,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: _showGroupShadow
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: theme.brightness == Brightness.dark
+                                ? 0.28
+                                : 0.06,
                           ),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
                         ),
-                        if (item.trailing != null) ...<Widget>[
-                          const SizedBox(width: 8),
-                          item.trailing!,
-                        ],
-                      ],
+                      ]
+                    : null,
+              ),
+              child: M3EList(
+                color: colorScheme.surfaceContainerLow,
+                outerRadius: 12,
+                innerRadius: 4,
+                gap: 2,
+                haptic: M3EHapticFeedback.light,
+                itemCount: items.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final item = items[index];
+                  final isFirst = index == 0;
+                  final isLast = index == items.length - 1;
+                  final itemRadius = BorderRadius.vertical(
+                    top: Radius.circular(isFirst ? 12 : 4),
+                    bottom: Radius.circular(isLast ? 12 : 4),
+                  );
+                  return ClipRRect(
+                    borderRadius: itemRadius,
+                    child: InkWell(
+                      borderRadius: itemRadius,
+                      onTap: item.onTap != null
+                          ? () {
+                              M3EHaptics.trigger(M3EHapticFeedback.light);
+                              item.onTap!();
+                            }
+                          : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            M3ETonalIcon(icon: item.icon),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                      letterSpacing: -0.1,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.subtitle,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (item.trailing != null) ...<Widget>[
+                              const SizedBox(width: 8),
+                              item.trailing!,
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -690,10 +723,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Displays modal bottom sheet for choosing application typography.
-  void _showFontModal(
-    BuildContext context,
-    MusicPlayerController controller,
-  ) {
+  void _showFontModal(BuildContext context, MusicPlayerController controller) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final accent = controller.dynamicAccentColor;
@@ -717,8 +747,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: M3ESheetHeader(
                     icon: Icons.text_fields_rounded,
                     title: 'App Font',
-                    subtitle:
-                        'Choose typography family applied across the entire app.',
+                    subtitle: 'Choose typography family applied across the entire app.',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1117,8 +1146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: M3ESheetHeader(
                     icon: Icons.graphic_eq_rounded,
                     title: 'Streaming Audio Quality',
-                    subtitle:
-                        'Select streaming bitrate preference across WiFi and cellular networks.',
+                    subtitle: 'Select streaming bitrate preference across WiFi and cellular networks.',
                   ),
                 ),
                 const SizedBox(height: 12),
