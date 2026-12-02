@@ -591,7 +591,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
             child: M3EList(
-              color: colorScheme.surfaceContainerHighest,
+              color: colorScheme.surfaceContainerLow,
               outerRadius: 12,
               innerRadius: 4,
               gap: 2,
@@ -617,14 +617,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(8),
+                            color: colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Center(
                             child: Icon(
                               item.icon,
                               size: 20,
-                              color: colorScheme.onSurface,
+                              color: colorScheme.onPrimaryContainer,
                             ),
                           ),
                         ),
