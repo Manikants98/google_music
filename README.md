@@ -148,7 +148,15 @@
 
 ## 📥 Download Now
 
-Get the latest version from [GitHub Releases](https://github.com/Manikants98/google_music/releases) or update directly inside the app via **Settings → Updates**.
+Get the latest version from [GitHub Releases](https://github.com/Manikants98/google_music/releases) or install with automatic updates via **Obtainium**:
+
+<div align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Manikants98/google_music" target="_blank">
+    <img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="60" alt="Get it on Obtainium" />
+  </a>
+</div>
+
+<br />
 
 | Download File                  | Best For                                   | Approx. Size |
 | :----------------------------- | :----------------------------------------- | :----------- |
