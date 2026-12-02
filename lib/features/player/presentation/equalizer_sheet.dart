@@ -71,17 +71,6 @@ class EqualizerSheet extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  IconButton(
-                    tooltip: 'Reset Equalizer',
-                    icon: Icon(
-                      Icons.restart_alt_rounded,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    onPressed: () {
-                      M3EHaptics.trigger(M3EHapticFeedback.light);
-                      controller.resetEqualizer();
-                    },
-                  ),
                   Switch(
                     value: enabled,
                     activeThumbColor: colorScheme.onPrimaryContainer,

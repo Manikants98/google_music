@@ -61,18 +61,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
         actions: <Widget>[
           IconButton(
-            icon: const Icon(Icons.insights_rounded),
-            tooltip: 'Listening Stats',
-            color: colorScheme.onSurface,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (context) => const StatsScreen(),
-                ),
-              );
-            },
-          ),
-          IconButton(
             icon: const Icon(Icons.search_rounded),
             tooltip: 'Search Songs',
             color: colorScheme.onSurface,
@@ -1405,8 +1393,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final accent = controller.dynamicAccentColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
@@ -1493,8 +1482,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final colorScheme = theme.colorScheme;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
@@ -1570,8 +1560,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final accent = controller.dynamicAccentColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
