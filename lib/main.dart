@@ -356,6 +356,8 @@ class GoogleMusicApp extends StatelessWidget {
             themeMode: themeProps.mode,
             theme: lightTheme,
             darkTheme: darkTheme,
+            themeAnimationDuration: const Duration(milliseconds: 650),
+            themeAnimationCurve: Curves.easeInOutCubic,
             builder: (context, appChild) {
               return ScrollConfiguration(
                 behavior: const HiddenScrollBehavior(),
