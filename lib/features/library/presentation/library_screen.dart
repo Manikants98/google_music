@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/audio/music_player_controller.dart';
+import '../../../core/auth/google_account_sheet.dart';
 import '../../../core/widgets/m3e_widgets.dart';
 import '../../../models/song_model.dart';
 import '../../playlist/presentation/playlist_detail_screen.dart';
@@ -61,23 +62,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
         actions: <Widget>[
           IconButton(
-            icon: const Icon(Icons.insights_rounded),
-            tooltip: 'Listening Stats',
-            color: colorScheme.onSurface,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (context) => const StatsScreen(),
-                ),
-              );
-            },
-          ),
-          IconButton(
             icon: const Icon(Icons.search_rounded),
             tooltip: 'Search Songs',
             color: colorScheme.onSurface,
             onPressed: widget.onSearchTapped,
           ),
+          const GoogleAccountAvatarButton(),
           SizedBox(width: isDesktop ? 18 : 6),
         ],
       ),
@@ -1405,8 +1395,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final accent = controller.dynamicAccentColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
@@ -1493,8 +1484,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final colorScheme = theme.colorScheme;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,
@@ -1570,8 +1562,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final accent = controller.dynamicAccentColor;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth > 850;
-    final dialogContentWidth =
-        isDesktop ? 440.0 : (screenWidth - 72).clamp(320.0, 440.0);
+    final dialogContentWidth = isDesktop
+        ? 440.0
+        : (screenWidth - 72).clamp(320.0, 440.0);
 
     showDialog<void>(
       context: context,

@@ -56,8 +56,10 @@ class M3EAlbumArt extends StatelessWidget {
     final accent = glowColor ?? colorScheme.primary;
 
     final double iconSize = (effectiveWidth * 0.18).clamp(20.0, 52.0);
-    final double centerCircleSize = (effectiveWidth * 0.36).clamp(36.0, 100.0);
-    final double outerCircleSize = (effectiveWidth * 0.68).clamp(64.0, 200.0);
+    final double centerSize = (effectiveWidth * 0.36).clamp(36.0, 100.0);
+    final double outerSize = (effectiveWidth * 0.68).clamp(64.0, 200.0);
+    final double centerRadius = (centerSize * 0.28).clamp(10.0, 28.0);
+    final double outerRadius = (outerSize * 0.28).clamp(16.0, 56.0);
 
     return Container(
       width: effectiveWidth,
@@ -83,18 +85,18 @@ class M3EAlbumArt extends StatelessWidget {
         children: <Widget>[
           if (effectiveWidth >= 80)
             Container(
-              width: outerCircleSize,
-              height: outerCircleSize,
+              width: outerSize,
+              height: outerSize,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(outerRadius),
                 color: accent.withValues(alpha: isDark ? 0.08 : 0.05),
               ),
             ),
           Container(
-            width: centerCircleSize,
-            height: centerCircleSize,
+            width: centerSize,
+            height: centerSize,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(centerRadius),
               color: accent.withValues(alpha: isDark ? 0.20 : 0.14),
               boxShadow: effectiveWidth >= 100
                   ? <BoxShadow>[
@@ -195,7 +197,10 @@ class M3EAlbumArt extends StatelessWidget {
                   return CachedNetworkImage(
                     imageUrl: fallbackUrl,
                     memCacheWidth: (effectiveWidth * 2).toInt().clamp(80, 500),
-                    memCacheHeight: (effectiveHeight * 2).toInt().clamp(80, 500),
+                    memCacheHeight: (effectiveHeight * 2).toInt().clamp(
+                      80,
+                      500,
+                    ),
                     fit: BoxFit.cover,
                     placeholder: (context, url) => _buildPlaceholder(
                       context,
@@ -1185,6 +1190,149 @@ class _M3EMarqueeTextState extends State<M3EMarqueeText>
           ),
         );
       },
+    );
+  }
+}
+
+/// Muted tonal rounded icon badge styled consistently across Google Music screens.
+class M3ETonalIcon extends StatelessWidget {
+  /// Icon glyph displayed inside the badge.
+  final IconData icon;
+
+  /// Outer container dimension (defaults to 40).
+  final double size;
+
+  /// Icon glyph size (defaults to 20).
+  final double iconSize;
+
+  /// Corner radius when [isCircle] is false (defaults to 12).
+  final double radius;
+
+  /// Whether to render a circular container instead of a rounded rectangle.
+  final bool isCircle;
+
+  /// Optional background color override (defaults to `colorScheme.primary.withValues(alpha: 0.14)`).
+  final Color? backgroundColor;
+
+  /// Optional foreground icon color override (defaults to `colorScheme.primary`).
+  final Color? iconColor;
+
+  /// Creates an M3E muted tonal icon badge.
+  const M3ETonalIcon({
+    super.key,
+    required this.icon,
+    this.size = 40,
+    this.iconSize = 20,
+    this.radius = 12,
+    this.isCircle = false,
+    this.backgroundColor,
+    this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: backgroundColor ?? colorScheme.primary.withValues(alpha: 0.14),
+        shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: isCircle ? null : BorderRadius.circular(radius),
+      ),
+      child: Center(
+        child: Icon(
+          icon,
+          size: iconSize,
+          color: iconColor ?? colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified Material 3 Expressive bottom sheet header with drag handle, icon, title, and subtitle.
+class M3ESheetHeader extends StatelessWidget {
+  /// Optional leading icon displayed in an [M3ETonalIcon] badge.
+  final IconData? icon;
+
+  /// Primary sheet headline.
+  final String title;
+
+  /// Descriptive subtitle beneath [title].
+  final String? subtitle;
+
+  /// Optional trailing action widget(s) aligned to the right.
+  final Widget? trailing;
+
+  /// Creates a unified bottom sheet header.
+  const M3ESheetHeader({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Center(
+          child: Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: colorScheme.outlineVariant,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              M3ETonalIcon(icon: icon!, size: 38, iconSize: 20),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                  if (subtitle != null) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...<Widget>[
+              const SizedBox(width: 8),
+              trailing!,
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

@@ -78,6 +78,47 @@ class PlaylistService extends ChangeNotifier {
     return newPlaylist;
   }
 
+  /// Inserts a playlist restored from cloud sync, or merges any missing songs
+  /// into the existing local playlist with the same [PlaylistModel.id].
+  Future<bool> upsertCloudPlaylist(PlaylistModel cloudPlaylist) async {
+    final int existingIndex = _playlists.indexWhere(
+      (PlaylistModel p) => p.id == cloudPlaylist.id,
+    );
+    if (existingIndex == -1) {
+      _playlists.add(cloudPlaylist);
+      await _persist();
+      notifyListeners();
+      return true;
+    }
+
+    final PlaylistModel local = _playlists[existingIndex];
+    final Set<String> existingSongIds = local.songs
+        .map((SongModel s) => s.id)
+        .toSet();
+    final List<SongModel> missingSongs = cloudPlaylist.songs
+        .where((SongModel s) => !existingSongIds.contains(s.id))
+        .toList();
+
+    if (missingSongs.isEmpty) {
+      return false;
+    }
+
+    _playlists[existingIndex] = local.copyWith(
+      songs: <SongModel>[...local.songs, ...missingSongs],
+    );
+    await _persist();
+    notifyListeners();
+    return true;
+  }
+
+  /// Clears all locally stored custom playlists (used when switching accounts).
+  Future<void> clearAllPlaylists() async {
+    if (_playlists.isEmpty) return;
+    _playlists.clear();
+    await _persist();
+    notifyListeners();
+  }
+
   /// Deletes a playlist by its [id].
   Future<bool> deletePlaylist(String id) async {
     final index = _playlists.indexWhere((PlaylistModel p) => p.id == id);

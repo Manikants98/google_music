@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "143651174318",
+    "project_id": "mkx-music-app-2026",
+    "storage_bucket": "mkx-music-app-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:143651174318:android:50fd02d1057e7e9a39fa3f",
+        "android_client_info": {
+          "package_name": "com.mkx.google_music"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "143651174318-500fsanljrd13jndh7t4jp56ecqt1t7l.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mkx.google_music",
+            "certificate_hash": "5feafcc41b983563d571ecf32717454b90f3d09f"
+          }
+        },
+        {
+          "client_id": "143651174318-tnt19i522j1dffupq5lh9vnpfvi9jb6j.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mkx.google_music",
+            "certificate_hash": "6590c5629908181c69dd1345b9d202fd2416761f"
+          }
+        },
+        {
+          "client_id": "143651174318-3v308tam8kveeg2ep1nrq2i709otu2tk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBjoQYV_cAZUM2g4eNKqHOwCMu00XkVgUI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "143651174318-3v308tam8kveeg2ep1nrq2i709otu2tk.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,383 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../models/playlist_model.dart';
+import '../../models/song_model.dart';
+import '../audio/music_player_controller.dart';
+import '../auth/google_auth_service.dart';
+import '../update/app_update_service.dart';
+
+/// Manages bidirectional Cloud Firestore backup and restore for liked songs,
+/// custom playlists, listening history, and playback statistics.
+class CloudSyncService extends ChangeNotifier {
+  CloudSyncService._internal();
+
+  /// Shared singleton instance.
+  static final CloudSyncService instance = CloudSyncService._internal();
+
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  bool _isSyncing = false;
+  DateTime? _lastSyncedAt;
+  String? _lastError;
+  Timer? _debounceTimer;
+  MusicPlayerController? _attachedController;
+  VoidCallback? _controllerListener;
+  VoidCallback? _playlistListener;
+
+  /// Whether a cloud sync operation is currently in progress.
+  bool get isSyncing => _isSyncing;
+
+  /// Timestamp of the most recent successful cloud sync.
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+
+  /// Last error message recorded during sync, if any.
+  String? get lastError => _lastError;
+
+  /// Attaches listeners to [controller] and its playlist service so local
+  /// library updates schedule debounced background backups when signed in.
+  void attachController(MusicPlayerController controller) {
+    if (identical(_attachedController, controller)) return;
+
+    detachController();
+    _attachedController = controller;
+    _controllerListener = () => scheduleBackup(controller);
+    _playlistListener = () => scheduleBackup(controller);
+    controller.addListener(_controllerListener!);
+    controller.playlistService.addListener(_playlistListener!);
+  }
+
+  /// Detaches any active controller listeners and cancels pending backups.
+  void detachController() {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    final MusicPlayerController? prev = _attachedController;
+    if (prev != null) {
+      if (_controllerListener != null) {
+        prev.removeListener(_controllerListener!);
+      }
+      if (_playlistListener != null) {
+        prev.playlistService.removeListener(_playlistListener!);
+      }
+    }
+    _attachedController = null;
+    _controllerListener = null;
+    _playlistListener = null;
+  }
+
+  /// Schedules a debounced background backup after 3 seconds of inactivity.
+  void scheduleBackup(MusicPlayerController controller) {
+    final String? authUid = GoogleAuthService.instance.firebaseUid;
+    final String? profileUid =
+        GoogleAuthService.instance.currentUser?.firebaseUid;
+    if (_isSyncing ||
+        authUid == null ||
+        (profileUid != null && profileUid != authUid)) {
+      return;
+    }
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(seconds: 3), () {
+      unawaited(syncNow(controller));
+    });
+  }
+
+  /// Ensures local library isolation when switching to [accountKey] without
+  /// re-prompting Google Sign-In, and syncs if Firebase Auth matches.
+  Future<void> handleAccountSwitch(
+    MusicPlayerController controller,
+    String accountKey,
+  ) async {
+    final String? previousOwner = await _readOwnerUid();
+    if (previousOwner != null &&
+        previousOwner.isNotEmpty &&
+        previousOwner != accountKey) {
+      await controller.clearLocalAccountData();
+    }
+    await _writeOwnerUid(accountKey);
+    await syncNow(controller);
+  }
+
+  /// Performs a full merge-and-backup sync with Cloud Firestore for the
+  /// currently signed-in Firebase user. Returns `true` if sync succeeded.
+  Future<bool> syncNow(MusicPlayerController controller) async {
+    final String? uid = GoogleAuthService.instance.firebaseUid;
+    final String? profileUid =
+        GoogleAuthService.instance.currentUser?.firebaseUid;
+    if (uid == null ||
+        _isSyncing ||
+        (profileUid != null && profileUid != uid)) {
+      return false;
+    }
+
+    _isSyncing = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      final String? previousOwnerUid = await _readOwnerUid();
+      if (previousOwnerUid != null &&
+          previousOwnerUid.isNotEmpty &&
+          previousOwnerUid != uid) {
+        await controller.clearLocalAccountData();
+      }
+      await _writeOwnerUid(uid);
+
+      final DocumentReference<Map<String, dynamic>> userDoc = _firestore
+          .collection('users')
+          .doc(uid);
+      final CollectionReference<Map<String, dynamic>> libraryCol = userDoc
+          .collection('library');
+
+      await _syncUserAndDeviceInfo(userDoc, uid);
+      await _syncLikedSongs(libraryCol.doc('liked_songs'), controller);
+      await _syncPlaylists(userDoc.collection('playlists'), controller);
+      await _syncHistory(libraryCol.doc('history'), controller);
+      await _syncStats(libraryCol.doc('stats'), controller);
+
+      _lastSyncedAt = DateTime.now();
+      return true;
+    } catch (e) {
+      _lastError = e.toString();
+      debugPrint('[CloudSyncService] Sync failed: $e');
+      return false;
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _syncLikedSongs(
+    DocumentReference<Map<String, dynamic>> docRef,
+    MusicPlayerController controller,
+  ) async {
+    final DocumentSnapshot<Map<String, dynamic>> snap = await docRef.get();
+    final Map<String, dynamic>? data = snap.data();
+    if (data != null && data['songs'] is List) {
+      final List<SongModel> cloudSongs = _parseSongList(
+        data['songs'] as List<dynamic>,
+      );
+      if (cloudSongs.isNotEmpty) {
+        await controller.mergeCloudLikedSongs(cloudSongs);
+      }
+    }
+
+    await docRef.set(<String, dynamic>{
+      'songs': controller.likedSongs.map((SongModel s) => s.toMap()).toList(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> _syncPlaylists(
+    CollectionReference<Map<String, dynamic>> colRef,
+    MusicPlayerController controller,
+  ) async {
+    final QuerySnapshot<Map<String, dynamic>> snapshot = await colRef.get();
+    for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+        in snapshot.docs) {
+      final Map<String, dynamic> map = <String, dynamic>{
+        ...doc.data(),
+        'id': doc.id,
+      };
+      final PlaylistModel cloudPlaylist = PlaylistModel.fromMap(map);
+      await controller.playlistService.upsertCloudPlaylist(cloudPlaylist);
+    }
+
+    for (final PlaylistModel local in controller.playlistService.playlists) {
+      await colRef.doc(local.id).set(<String, dynamic>{
+        ...local.toMap(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
+  }
+
+  Future<void> _syncHistory(
+    DocumentReference<Map<String, dynamic>> docRef,
+    MusicPlayerController controller,
+  ) async {
+    final DocumentSnapshot<Map<String, dynamic>> snap = await docRef.get();
+    final Map<String, dynamic>? data = snap.data();
+    if (data != null && data['songs'] is List) {
+      final List<SongModel> cloudSongs = _parseSongList(
+        data['songs'] as List<dynamic>,
+      );
+      if (cloudSongs.isNotEmpty) {
+        await controller.mergeCloudHistory(cloudSongs);
+      }
+    }
+
+    await docRef.set(<String, dynamic>{
+      'songs': controller.history
+          .take(100)
+          .map((SongModel s) => s.toMap())
+          .toList(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> _syncStats(
+    DocumentReference<Map<String, dynamic>> docRef,
+    MusicPlayerController controller,
+  ) async {
+    final DocumentSnapshot<Map<String, dynamic>> snap = await docRef.get();
+    final Map<String, dynamic>? data = snap.data();
+    if (data != null) {
+      final int cloudSeconds =
+          (data['totalListenSeconds'] as num?)?.toInt() ?? 0;
+      if (cloudSeconds > controller.behaviorTracker.totalListenSeconds) {
+        controller.behaviorTracker.loadFromMap(
+          data.map((String k, dynamic v) => MapEntry<String, Object?>(k, v)),
+        );
+      }
+    }
+
+    await docRef.set(<String, dynamic>{
+      ...controller.behaviorTracker.toMap(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> _syncUserAndDeviceInfo(
+    DocumentReference<Map<String, dynamic>> userDoc,
+    String uid,
+  ) async {
+    final GoogleUserProfile? profile = GoogleAuthService.instance.currentUser;
+    final ({String deviceKey, Map<String, dynamic> data}) device =
+        await _collectDeviceInfo();
+
+    await userDoc.set(<String, dynamic>{
+      'uid': uid,
+      'email': profile?.email ?? '',
+      'displayName': profile?.displayName ?? '',
+      'photoUrl': profile?.photoUrl ?? '',
+      'appVersion': AppUpdateService.currentAppVersion,
+      'platform': device.data['platform'],
+      'locale': device.data['locale'],
+      'timeZone': device.data['timeZone'],
+      'deviceBrand': device.data['brand'] ?? device.data['manufacturer'] ?? '',
+      'deviceModel': device.data['model'] ?? device.data['computerName'] ?? '',
+      'deviceName': device.data['deviceName'] ?? '',
+      'osVersion': device.data['osVersion'] ?? Platform.operatingSystemVersion,
+      'lastActiveAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    await userDoc
+        .collection('devices')
+        .doc(device.deviceKey)
+        .set(<String, dynamic>{
+          ...device.data,
+          'lastSeenAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+  }
+
+  Future<({String deviceKey, Map<String, dynamic> data})>
+  _collectDeviceInfo() async {
+    final DeviceInfoPlugin plugin = DeviceInfoPlugin();
+    final Map<String, dynamic> data = <String, dynamic>{
+      'platform': Platform.operatingSystem,
+      'locale': Platform.localeName,
+      'timeZone': DateTime.now().timeZoneName,
+      'appVersion': AppUpdateService.currentAppVersion,
+    };
+    String rawKey = '${Platform.operatingSystem}_${Platform.localHostname}';
+
+    try {
+      if (Platform.isAndroid) {
+        final AndroidDeviceInfo info = await plugin.androidInfo;
+        data['deviceName'] = info.name;
+        data['brand'] = info.brand;
+        data['manufacturer'] = info.manufacturer;
+        data['model'] = info.model;
+        data['device'] = info.device;
+        data['product'] = info.product;
+        data['hardware'] = info.hardware;
+        data['osVersion'] =
+            'Android ${info.version.release} (SDK ${info.version.sdkInt})';
+        data['sdkInt'] = info.version.sdkInt;
+        data['isPhysicalDevice'] = info.isPhysicalDevice;
+        data['supportedAbis'] = info.supportedAbis;
+        rawKey = '${info.brand}_${info.model}_${info.id}';
+      } else if (Platform.isIOS) {
+        final IosDeviceInfo info = await plugin.iosInfo;
+        data['brand'] = 'Apple';
+        data['model'] = info.utsname.machine;
+        data['deviceName'] = info.name;
+        data['osVersion'] = '${info.systemName} ${info.systemVersion}';
+        data['isPhysicalDevice'] = info.isPhysicalDevice;
+        rawKey = 'ios_${info.utsname.machine}_${info.identifierForVendor ?? ''}';
+      } else if (Platform.isMacOS) {
+        final MacOsDeviceInfo info = await plugin.macOsInfo;
+        data['brand'] = 'Apple';
+        data['model'] = info.model;
+        data['computerName'] = info.computerName;
+        data['arch'] = info.arch;
+        data['osVersion'] = info.osRelease;
+        rawKey = 'macos_${info.model}_${info.computerName}';
+      } else if (Platform.isWindows) {
+        final WindowsDeviceInfo info = await plugin.windowsInfo;
+        data['computerName'] = info.computerName;
+        data['model'] = info.productName;
+        data['osVersion'] = '${info.productName} (${info.displayVersion})';
+        data['cores'] = info.numberOfCores;
+        data['memoryMb'] = info.systemMemoryInMegabytes;
+        rawKey = 'windows_${info.computerName}';
+      }
+    } catch (e) {
+      debugPrint('[CloudSyncService] Device info collection error: $e');
+    }
+
+    final String sanitizedKey = rawKey
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_-]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return (
+      deviceKey: sanitizedKey.isEmpty ? 'unknown_device' : sanitizedKey,
+      data: data,
+    );
+  }
+
+  List<SongModel> _parseSongList(List<dynamic> rawList) {
+    final List<SongModel> parsed = <SongModel>[];
+    for (final dynamic item in rawList) {
+      if (item is Map) {
+        parsed.add(SongModel.fromMap(Map<String, dynamic>.from(item)));
+      }
+    }
+    return parsed;
+  }
+
+  Future<File> _resolveMetaFile() async {
+    final Directory dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/cloud_sync_meta.json');
+  }
+
+  Future<String?> _readOwnerUid() async {
+    try {
+      final File file = await _resolveMetaFile();
+      if (!await file.exists()) return null;
+      final dynamic decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map) {
+        return decoded['ownerUid']?.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _writeOwnerUid(String uid) async {
+    try {
+      final File file = await _resolveMetaFile();
+      await file.writeAsString(
+        jsonEncode(<String, dynamic>{'ownerUid': uid}),
+        flush: true,
+      );
+    } catch (e) {
+      debugPrint('[CloudSyncService] Failed to persist ownerUid: $e');
+    }
+  }
+}

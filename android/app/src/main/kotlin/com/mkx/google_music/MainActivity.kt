@@ -137,9 +137,9 @@ class MainActivity : AudioServiceActivity() {
                             @Suppress("DEPRECATION")
                             packageManager.getPackageInfo(packageName, 0)
                         }
-                        result.success(pInfo.versionName ?: "1.0.8-beta.1")
+                        result.success(pInfo.versionName ?: "1.0.8")
                     } catch (e: Exception) {
-                        result.success("1.0.8-beta.1")
+                        result.success("1.0.8")
                     }
                 }
                 "installApk" -> {
@@ -193,6 +193,15 @@ class MainActivity : AudioServiceActivity() {
                 }
                 "getNetworkCondition" -> {
                     result.success(detectNetworkCondition())
+                }
+                "getSupportedAbis" -> {
+                    val abis = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        Build.SUPPORTED_ABIS.toList()
+                    } else {
+                        @Suppress("DEPRECATION")
+                        listOf(Build.CPU_ABI)
+                    }
+                    result.success(abis)
                 }
                 "showUpdateNotification" -> {
                     val version = call.argument<String>("version") ?: ""

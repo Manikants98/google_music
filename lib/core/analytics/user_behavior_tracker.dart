@@ -605,4 +605,19 @@ class UserBehaviorTracker {
       }
     } catch (_) {}
   }
+
+  /// Resets all tracked affinities, play counts, and listening time to zero.
+  void reset() {
+    _artistAffinities.clear();
+    _languageAffinities.clear();
+    _songDwellTime.clear();
+    _songCompletions.clear();
+    _songSkips.clear();
+    _songPlayCounts.clear();
+    _playedSongModels.clear();
+    _totalListenSeconds = 0;
+    _currentTrackStartTime = null;
+    _activeTrackId = null;
+    onDataChanged?.call();
+  }
 }

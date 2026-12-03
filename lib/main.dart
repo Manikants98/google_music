@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
@@ -12,9 +14,11 @@ import 'core/audio/audio_route_service.dart';
 import 'core/audio/music_audio_handler.dart';
 import 'core/audio/music_player_controller.dart';
 import 'core/audio/tracked_just_audio_platform.dart';
+import 'core/auth/google_auth_service.dart';
 import 'core/offline/download_notification_service.dart';
 import 'core/offline/offline_download_service.dart';
 import 'core/playlist/playlist_service.dart';
+import 'core/sync/cloud_sync_service.dart';
 import 'core/theme/app_font.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/library/presentation/library_screen.dart';
@@ -99,6 +103,19 @@ Future<void> main() async {
     playlistService: playlistService,
   );
   await playerController.initialize();
+  try {
+    await Firebase.initializeApp();
+  } catch (e) {
+    debugPrint('[main] Firebase initialization error: $e');
+  }
+  CloudSyncService.instance.attachController(playerController);
+  unawaited(
+    GoogleAuthService.instance.init().then((_) {
+      if (GoogleAuthService.instance.firebaseUid != null) {
+        unawaited(CloudSyncService.instance.syncNow(playerController));
+      }
+    }),
+  );
 
   runApp(GoogleMusicApp(controller: playerController));
 }
@@ -113,8 +130,16 @@ class GoogleMusicApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<MusicPlayerController>.value(
-      value: controller,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<MusicPlayerController>.value(value: controller),
+        ChangeNotifierProvider<GoogleAuthService>.value(
+          value: GoogleAuthService.instance,
+        ),
+        ChangeNotifierProvider<CloudSyncService>.value(
+          value: CloudSyncService.instance,
+        ),
+      ],
       child: Selector<
         MusicPlayerController,
         ({ThemeMode mode, Color accent, AppFontFamily font})
@@ -127,7 +152,7 @@ class GoogleMusicApp extends StatelessWidget {
         builder: (context, themeProps, child) {
           final font = themeProps.font.resolveFontFamily();
 
-          /// Dynamically seed dark color scheme from active song's artwork accent color.
+          /// Dynamically seed dark color scheme with muted tonal surfaces & containers.
           final ColorScheme baseDarkScheme = ColorScheme.fromSeed(
             seedColor: themeProps.accent,
             brightness: Brightness.dark,
@@ -135,14 +160,52 @@ class GoogleMusicApp extends StatelessWidget {
 
           final Color dynamicDarkSurface = Color.alphaBlend(
             themeProps.accent.withValues(alpha: 0.04),
-            const Color(0xFF0F0F13),
+            const Color(0xFF0F0E11),
           );
 
-          final Color dynamicDarkCard = baseDarkScheme.surfaceContainerHighest;
+          final Color dynamicDarkCardLow = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.05),
+            baseDarkScheme.surfaceContainerLow,
+          );
+
+          final Color dynamicDarkCardMid = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.07),
+            baseDarkScheme.surfaceContainer,
+          );
+
+          final Color dynamicDarkCardHigh = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.09),
+            baseDarkScheme.surfaceContainerHigh,
+          );
+
+          final Color dynamicDarkCard = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.06),
+            baseDarkScheme.surfaceContainerLow,
+          );
+
+          final Color darkTonalBg = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.46),
+            const Color(0xFF1B1619),
+          );
+
+          final Color darkTonalFg = Colors.white.withValues(alpha: 0.94);
+
+          final Color mutedDarkPrimary = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.72),
+            const Color(0xFFE6E1E5),
+          );
 
           final ColorScheme unifiedDarkScheme = baseDarkScheme.copyWith(
-            primary: themeProps.accent,
+            primary: mutedDarkPrimary,
+            onPrimary: const Color(0xFF141216),
+            primaryContainer: darkTonalBg,
+            onPrimaryContainer: darkTonalFg,
+            secondaryContainer: darkTonalBg,
+            onSecondaryContainer: darkTonalFg,
             surface: dynamicDarkSurface,
+            surfaceContainerLow: dynamicDarkCardLow,
+            surfaceContainer: dynamicDarkCardMid,
+            surfaceContainerHigh: dynamicDarkCardHigh,
             surfaceContainerHighest: dynamicDarkCard,
           );
 
@@ -152,10 +215,24 @@ class GoogleMusicApp extends StatelessWidget {
             scaffoldBackgroundColor: dynamicDarkSurface,
             colorScheme: unifiedDarkScheme,
             fontFamily: font,
+            switchTheme: SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return darkTonalFg;
+                }
+                return null;
+              }),
+              trackColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return darkTonalBg;
+                }
+                return null;
+              }),
+            ),
             snackBarTheme: SnackBarThemeData(
               backgroundColor: dynamicDarkCard,
               contentTextStyle: TextStyle(
-                color: const Color(0xFFE6E1E5),
+                color: darkTonalFg,
                 fontFamily: font,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
@@ -168,7 +245,7 @@ class GoogleMusicApp extends StatelessWidget {
             ),
           );
 
-          /// Google Light Mode Color Grading: Soft Google Snow surface subtly tinted by song palette.
+          /// Google Light Mode Color Grading: Soft Google Snow surface with muted tonal accents.
           final ColorScheme baseLightScheme = ColorScheme.fromSeed(
             seedColor: themeProps.accent,
             brightness: Brightness.light,
@@ -179,20 +256,51 @@ class GoogleMusicApp extends StatelessWidget {
             const Color(0xFFF9F9FC),
           );
 
+          final Color dynamicLightCardLow = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.03),
+            const Color(0xFFF4F5F9),
+          );
+
+          final Color dynamicLightCardMid = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.04),
+            const Color(0xFFEBECEF),
+          );
+
+          final Color dynamicLightCardHigh = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.05),
+            const Color(0xFFE3E5EB),
+          );
+
           final Color dynamicLightCard = Color.alphaBlend(
             themeProps.accent.withValues(alpha: 0.06),
             const Color(0xFFECEEF4),
           );
 
+          final Color lightTonalBg = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.20),
+            baseLightScheme.surfaceContainerHighest,
+          );
+
+          const Color lightTonalFg = Color(0xFF191C1E);
+
+          final Color mutedLightPrimary = Color.alphaBlend(
+            themeProps.accent.withValues(alpha: 0.80),
+            const Color(0xFF191C1E),
+          );
+
           final ColorScheme unifiedLightScheme = baseLightScheme.copyWith(
-            primary: themeProps.accent,
+            primary: mutedLightPrimary,
+            primaryContainer: lightTonalBg,
+            onPrimaryContainer: lightTonalFg,
+            secondaryContainer: lightTonalBg,
+            onSecondaryContainer: lightTonalFg,
             surface: dynamicLightSurface,
             surfaceContainerLowest: const Color(0xFFFFFFFF),
-            surfaceContainerLow: const Color(0xFFF4F5F9),
-            surfaceContainer: const Color(0xFFEBECEF),
-            surfaceContainerHigh: const Color(0xFFE3E5EB),
+            surfaceContainerLow: dynamicLightCardLow,
+            surfaceContainer: dynamicLightCardMid,
+            surfaceContainerHigh: dynamicLightCardHigh,
             surfaceContainerHighest: dynamicLightCard,
-            onSurface: const Color(0xFF191C1E),
+            onSurface: lightTonalFg,
             onSurfaceVariant: const Color(0xFF44474E),
           );
 
@@ -202,10 +310,24 @@ class GoogleMusicApp extends StatelessWidget {
             scaffoldBackgroundColor: dynamicLightSurface,
             colorScheme: unifiedLightScheme,
             fontFamily: font,
+            switchTheme: SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return lightTonalFg;
+                }
+                return null;
+              }),
+              trackColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return lightTonalBg;
+                }
+                return null;
+              }),
+            ),
             snackBarTheme: SnackBarThemeData(
               backgroundColor: dynamicLightCard,
               contentTextStyle: TextStyle(
-                color: const Color(0xFF191C1E),
+                color: lightTonalFg,
                 fontFamily: font,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
@@ -228,8 +350,21 @@ class GoogleMusicApp extends StatelessWidget {
                 themeProps.accent,
                 brightness: isDark ? Brightness.dark : Brightness.light,
               ).copyWith(
-                primary: themeProps.accent,
+                primary: isDark ? mutedDarkPrimary : mutedLightPrimary,
+                primaryContainer: isDark ? darkTonalBg : lightTonalBg,
+                onPrimaryContainer: isDark ? darkTonalFg : lightTonalFg,
+                secondaryContainer: isDark ? darkTonalBg : lightTonalBg,
+                onSecondaryContainer: isDark ? darkTonalFg : lightTonalFg,
                 surface: isDark ? dynamicDarkSurface : dynamicLightSurface,
+                surfaceContainerLow: isDark
+                    ? dynamicDarkCardLow
+                    : dynamicLightCardLow,
+                surfaceContainer: isDark
+                    ? dynamicDarkCardMid
+                    : dynamicLightCardMid,
+                surfaceContainerHigh: isDark
+                    ? dynamicDarkCardHigh
+                    : dynamicLightCardHigh,
                 surfaceContainerHighest: isDark
                     ? dynamicDarkCard
                     : dynamicLightCard,
@@ -246,6 +381,8 @@ class GoogleMusicApp extends StatelessWidget {
             themeMode: themeProps.mode,
             theme: lightTheme,
             darkTheme: darkTheme,
+            themeAnimationDuration: const Duration(milliseconds: 650),
+            themeAnimationCurve: Curves.easeInOutCubic,
             builder: (context, appChild) {
               return ScrollConfiguration(
                 behavior: const HiddenScrollBehavior(),

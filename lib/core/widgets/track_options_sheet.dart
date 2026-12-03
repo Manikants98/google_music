@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/music_player_controller.dart';
+import '../../features/player/presentation/equalizer_sheet.dart';
 import '../../features/player/presentation/sleep_timer_sheet.dart';
 import '../../features/playlist/presentation/add_to_playlist_sheet.dart';
 import '../../models/song_model.dart';
@@ -163,6 +164,20 @@ class TrackOptionsSheet extends StatelessWidget {
             ),
             _buildOptionTile(
               context: context,
+              icon: Icons.equalizer_rounded,
+              title: 'Equalizer',
+              subtitle: controller.isEqualizerEnabled
+                  ? '${controller.eqPreset.label} • Active'
+                  : 'Audio presets & loudness boost',
+              accent: controller.isEqualizerEnabled ? accent : null,
+              colorScheme: colorScheme,
+              onTap: () {
+                Navigator.of(context).pop();
+                EqualizerSheet.show(context);
+              },
+            ),
+            _buildOptionTile(
+              context: context,
               icon: controller.isSleepTimerActive
                   ? Icons.bedtime_rounded
                   : Icons.bedtime_outlined,
@@ -202,20 +217,12 @@ class TrackOptionsSheet extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
           children: <Widget>[
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Center(
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: accent ?? colorScheme.onSurface,
-                ),
-              ),
+            M3ETonalIcon(
+              icon: icon,
+              size: 38,
+              iconSize: 20,
+              radius: 10,
+              iconColor: accent,
             ),
             const SizedBox(width: 14),
             Expanded(
