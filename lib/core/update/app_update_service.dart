@@ -19,7 +19,7 @@ class AppUpdateService {
   static const String githubRepo = 'google_music';
 
   /// Active application semantic version name.
-  static const String currentAppVersion = '1.0.8-beta.6';
+  static const String currentAppVersion = '1.0.8';
 
   /// Cached version string initialized from package or fallback.
   static String _cachedVersion = currentAppVersion;
