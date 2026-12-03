@@ -669,7 +669,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             backgroundColor: tonalBg,
             foregroundColor: tonalFg,
             size: M3EButtonSize.md,
-            icon: _isChecking
+            icon: (_isChecking || _isDownloading)
                 ? SizedBox(
                     width: 17,
                     height: 17,
@@ -680,77 +680,131 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                       trackColor: tonalFg.withValues(alpha: 0.22),
                     ),
                   )
-                : Icon(Icons.refresh_rounded, size: 19, color: tonalFg),
-            label: _isChecking ? 'Checking...' : 'Check for Update',
+                : Icon(
+                    isUpdateAvailable && latestForChannel != null
+                        ? Icons.system_update_rounded
+                        : Icons.refresh_rounded,
+                    size: 19,
+                    color: tonalFg,
+                  ),
+            label: _isDownloading
+                ? 'Downloading...'
+                : _isChecking
+                ? 'Checking...'
+                : (isUpdateAvailable && latestForChannel != null
+                      ? 'Update to v${latestForChannel.version}'
+                      : 'Check for Update'),
             onTap: (_isChecking || _isDownloading)
                 ? null
                 : () {
                     M3EHaptics.trigger(M3EHapticFeedback.light);
-                    _checkForUpdates(showFeedback: true);
+                    if (isUpdateAvailable && latestForChannel != null) {
+                      _downloadLatestRelease(latestForChannel);
+                    } else {
+                      _checkForUpdates(showFeedback: true);
+                    }
                   },
           ),
           const SizedBox(height: 10),
-          M3EButtonGroup(
-            type: M3EButtonGroupType.connected,
-            size: M3EButtonSize.sm,
-            neighborSquish: true,
-            spacing: 5,
-            style: M3EButtonStyle.tonal,
-            haptic: M3EHapticFeedback.light,
-            onSelectedIndexChanged: (int? index) {
-              if (index == 0 && latestForChannel != null) {
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ChangelogScreen(release: latestForChannel),
+          Row(
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: _buildConnectedSegmentButton(
+                  height: 40,
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(20),
+                    right: Radius.circular(6),
                   ),
-                );
-              } else if (index == 1 &&
-                  !_isDownloading &&
-                  !_isChecking &&
-                  latestForChannel != null) {
-                _downloadLatestRelease(latestForChannel);
-              }
-            },
-            actions: <M3EButtonGroupAction>[
-              M3EButtonGroupAction(
-                icon: Icon(
-                  Icons.history_rounded,
-                  size: 18,
-                  color: colorScheme.onSurface,
-                ),
-                label: const Text('Changelog'),
-                decoration: M3EButtonDecoration(
-                  haptic: M3EHapticFeedback.light,
-                  backgroundColor: WidgetStateProperty.all(subtleButtonBg),
-                  foregroundColor: WidgetStateProperty.all(
-                    colorScheme.onSurface,
-                  ),
+                  backgroundColor: subtleButtonBg,
+                  foregroundColor: colorScheme.onSurface,
+                  icon: Icons.history_rounded,
+                  label: 'Changelog',
+                  onTap: latestForChannel == null
+                      ? null
+                      : () {
+                          M3EHaptics.trigger(M3EHapticFeedback.light);
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ChangelogScreen(release: latestForChannel),
+                            ),
+                          );
+                        },
                 ),
               ),
-              M3EButtonGroupAction(
-                icon: Icon(
-                  Icons.download_rounded,
-                  size: 18,
-                  color: isUpdateAvailable ? tonalFg : colorScheme.onSurface,
-                ),
-                label: Text(
-                  isUpdateAvailable && latestForChannel != null
-                      ? 'Update v${latestForChannel.version}'
-                      : 'Get Latest Update',
-                ),
-                decoration: M3EButtonDecoration(
-                  haptic: M3EHapticFeedback.medium,
-                  backgroundColor: WidgetStateProperty.all(
-                    isUpdateAvailable ? tonalBg : subtleButtonBg,
+              const SizedBox(width: 5),
+              Expanded(
+                flex: 3,
+                child: _buildConnectedSegmentButton(
+                  height: 40,
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(6),
+                    right: Radius.circular(20),
                   ),
-                  foregroundColor: WidgetStateProperty.all(
-                    isUpdateAvailable ? tonalFg : colorScheme.onSurface,
-                  ),
+                  backgroundColor: subtleButtonBg,
+                  foregroundColor: colorScheme.onSurface,
+                  icon: Icons.download_rounded,
+                  label: 'Get Latest Update',
+                  onTap:
+                      (!_isDownloading &&
+                          !_isChecking &&
+                          latestForChannel != null)
+                      ? () {
+                          M3EHaptics.trigger(M3EHapticFeedback.light);
+                          _downloadLatestRelease(latestForChannel);
+                        }
+                      : null,
                 ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// Builds a connected-segment pill button with custom asymmetric corner radii.
+  Widget _buildConnectedSegmentButton({
+    required double height,
+    required BorderRadius borderRadius,
+    required Color backgroundColor,
+    required Color foregroundColor,
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+  }) {
+    return SizedBox(
+      height: height,
+      child: Material(
+        color: backgroundColor,
+        borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(icon, size: 18, color: foregroundColor),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foregroundColor,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
