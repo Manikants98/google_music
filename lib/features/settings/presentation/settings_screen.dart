@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/audio/audio_quality.dart';
 import '../../../core/audio/music_player_controller.dart';
+import '../../../core/auth/google_account_sheet.dart';
+import '../../../core/auth/google_auth_service.dart';
 import '../../../core/offline/download_notification_service.dart';
 import '../../../core/theme/app_font.dart';
 import '../../../core/update/app_update_screen.dart';
@@ -105,6 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final controller = context.watch<MusicPlayerController>();
+    final auth = context.watch<GoogleAuthService>();
     final accent = controller.dynamicAccentColor;
 
     final String themeLabel = switch (controller.themeMode) {
@@ -126,9 +129,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
+        actions: <Widget>[
+          const GoogleAccountAvatarButton(),
+          SizedBox(width: isDesktop ? 18 : 6),
+        ],
       ),
       body: CustomScrollView(
         slivers: <Widget>[
+          _buildSettingsGroup(
+            context: context,
+            title: 'Google Account',
+            icon: Icons.account_circle_rounded,
+            controller: controller,
+            colorScheme: colorScheme,
+            theme: theme,
+            items: auth.isSignedIn
+                ? <_SettingsItem>[
+                    _SettingsItem(
+                      icon: Icons.verified_user_rounded,
+                      title: auth.currentUser?.displayName ?? 'Google Account',
+                      subtitle: auth.currentUser?.email ?? 'Signed in',
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      onTap: () => GoogleAccountDialog.show(context),
+                    ),
+                  ]
+                : <_SettingsItem>[
+                    _SettingsItem(
+                      icon: Icons.login_rounded,
+                      title: 'Sign in with Google',
+                      subtitle: 'Use your device Google account',
+                      trailing: auth.isBusy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Sign In',
+                                style: TextStyle(
+                                  color: accent,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                      onTap: auth.isBusy
+                          ? null
+                          : () async {
+                              M3EHaptics.trigger(M3EHapticFeedback.light);
+                              final success = await auth.signIn();
+                              if (!context.mounted) return;
+                              if (success) {
+                                _showDynamicSnackBar(
+                                  context,
+                                  message:
+                                      'Signed in as ${auth.currentUser?.displayName ?? auth.currentUser?.email ?? 'Google User'}',
+                                  icon: Icons.check_circle_rounded,
+                                );
+                              } else if (auth.lastError != null) {
+                                _showDynamicSnackBar(
+                                  context,
+                                  message: 'Sign-in failed: ${auth.lastError}',
+                                  icon: Icons.error_outline_rounded,
+                                  duration: const Duration(seconds: 4),
+                                );
+                              }
+                            },
+                    ),
+                  ],
+          ),
           _buildSettingsGroup(
             context: context,
             title: 'Appearance',

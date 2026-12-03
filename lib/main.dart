@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
@@ -12,6 +13,7 @@ import 'core/audio/audio_route_service.dart';
 import 'core/audio/music_audio_handler.dart';
 import 'core/audio/music_player_controller.dart';
 import 'core/audio/tracked_just_audio_platform.dart';
+import 'core/auth/google_auth_service.dart';
 import 'core/offline/download_notification_service.dart';
 import 'core/offline/offline_download_service.dart';
 import 'core/playlist/playlist_service.dart';
@@ -99,6 +101,7 @@ Future<void> main() async {
     playlistService: playlistService,
   );
   await playerController.initialize();
+  unawaited(GoogleAuthService.instance.init());
 
   runApp(GoogleMusicApp(controller: playerController));
 }
@@ -113,8 +116,13 @@ class GoogleMusicApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<MusicPlayerController>.value(
-      value: controller,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<MusicPlayerController>.value(value: controller),
+        ChangeNotifierProvider<GoogleAuthService>.value(
+          value: GoogleAuthService.instance,
+        ),
+      ],
       child: Selector<
         MusicPlayerController,
         ({ThemeMode mode, Color accent, AppFontFamily font})

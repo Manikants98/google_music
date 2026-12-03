@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/audio/music_player_controller.dart';
+import '../../../core/auth/google_account_sheet.dart';
 import '../../../core/widgets/m3e_widgets.dart';
 import '../../../models/song_model.dart';
 import '../../playlist/presentation/playlist_detail_screen.dart';
@@ -66,6 +67,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             color: colorScheme.onSurface,
             onPressed: widget.onSearchTapped,
           ),
+          const GoogleAccountAvatarButton(),
           SizedBox(width: isDesktop ? 18 : 6),
         ],
       ),
