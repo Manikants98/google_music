@@ -21,12 +21,16 @@ class GoogleUserProfile {
   /// User's profile avatar URL.
   final String? photoUrl;
 
+  /// Associated Firebase Auth UID for Firestore sync isolation.
+  final String? firebaseUid;
+
   /// Creates a Google user profile snapshot.
   const GoogleUserProfile({
     required this.id,
     this.displayName,
     required this.email,
     this.photoUrl,
+    this.firebaseUid,
   });
 
   /// Serializes this profile into a JSON-encodable map.
@@ -35,6 +39,7 @@ class GoogleUserProfile {
     'displayName': displayName,
     'email': email,
     'photoUrl': photoUrl,
+    'firebaseUid': firebaseUid,
   };
 
   /// Restores a profile from a persisted JSON map.
@@ -44,6 +49,7 @@ class GoogleUserProfile {
       displayName: json['displayName']?.toString(),
       email: (json['email'] ?? '').toString(),
       photoUrl: json['photoUrl']?.toString(),
+      firebaseUid: json['firebaseUid']?.toString(),
     );
   }
 }
@@ -149,16 +155,20 @@ class GoogleAuthService extends ChangeNotifier {
       }
       final account = await GoogleSignIn.instance.authenticate();
       final String? idToken = account.authentication.idToken;
+      String? resolvedFirebaseUid = FirebaseAuth.instance.currentUser?.uid;
       if (idToken != null && idToken.isNotEmpty) {
-        await FirebaseAuth.instance.signInWithCredential(
-          GoogleAuthProvider.credential(idToken: idToken),
-        );
+        final UserCredential credential = await FirebaseAuth.instance
+            .signInWithCredential(
+              GoogleAuthProvider.credential(idToken: idToken),
+            );
+        resolvedFirebaseUid = credential.user?.uid ?? resolvedFirebaseUid;
       }
       final profile = GoogleUserProfile(
         id: account.id,
         displayName: account.displayName,
         email: account.email,
         photoUrl: account.photoUrl,
+        firebaseUid: resolvedFirebaseUid,
       );
       _currentUser = profile;
       await _writeSavedProfile(profile);
@@ -185,7 +195,18 @@ class GoogleAuthService extends ChangeNotifier {
     }
   }
 
-  /// Signs out the active Google account and removes local session state.
+  /// Switches the active app profile to a previously signed-in [profile]
+  /// without reopening Google's Credential Manager picker.
+  Future<void> switchToSavedAccount(GoogleUserProfile profile) async {
+    if (_isBusy) return;
+    _currentUser = profile;
+    await _writeSavedProfile(profile);
+    await _rememberAccount(profile);
+    notifyListeners();
+  }
+
+  /// Signs out the active Google account, removes it from saved accounts,
+  /// and clears local session state.
   Future<void> signOut() async {
     if (_isBusy) return;
     _isBusy = true;
@@ -193,7 +214,11 @@ class GoogleAuthService extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final GoogleUserProfile? previousUser = _currentUser;
       await _writeSavedProfile(null);
+      if (previousUser != null) {
+        await _removeKnownAccount(previousUser);
+      }
       await FirebaseAuth.instance.signOut();
       await GoogleSignIn.instance.signOut();
       _currentUser = null;
@@ -288,6 +313,23 @@ class GoogleAuthService extends ChangeNotifier {
       );
     } catch (e) {
       debugPrint('[GoogleAuthService] Persist known accounts error: $e');
+    }
+  }
+
+  /// Removes [profile] from [_knownAccounts] and persists the updated list.
+  Future<void> _removeKnownAccount(GoogleUserProfile profile) async {
+    _knownAccounts.removeWhere(
+      (GoogleUserProfile a) => a.id == profile.id || a.email == profile.email,
+    );
+    try {
+      final file = await _resolveKnownAccountsFile();
+      await file.writeAsString(
+        jsonEncode(
+          _knownAccounts.map((GoogleUserProfile p) => p.toJson()).toList(),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[GoogleAuthService] Remove known account error: $e');
     }
   }
 

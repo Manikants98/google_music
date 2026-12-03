@@ -73,7 +73,12 @@ class CloudSyncService extends ChangeNotifier {
 
   /// Schedules a debounced background backup after 3 seconds of inactivity.
   void scheduleBackup(MusicPlayerController controller) {
-    if (_isSyncing || GoogleAuthService.instance.firebaseUid == null) {
+    final String? authUid = GoogleAuthService.instance.firebaseUid;
+    final String? profileUid =
+        GoogleAuthService.instance.currentUser?.firebaseUid;
+    if (_isSyncing ||
+        authUid == null ||
+        (profileUid != null && profileUid != authUid)) {
       return;
     }
     _debounceTimer?.cancel();
@@ -82,11 +87,31 @@ class CloudSyncService extends ChangeNotifier {
     });
   }
 
+  /// Ensures local library isolation when switching to [accountKey] without
+  /// re-prompting Google Sign-In, and syncs if Firebase Auth matches.
+  Future<void> handleAccountSwitch(
+    MusicPlayerController controller,
+    String accountKey,
+  ) async {
+    final String? previousOwner = await _readOwnerUid();
+    if (previousOwner != null &&
+        previousOwner.isNotEmpty &&
+        previousOwner != accountKey) {
+      await controller.clearLocalAccountData();
+    }
+    await _writeOwnerUid(accountKey);
+    await syncNow(controller);
+  }
+
   /// Performs a full merge-and-backup sync with Cloud Firestore for the
   /// currently signed-in Firebase user. Returns `true` if sync succeeded.
   Future<bool> syncNow(MusicPlayerController controller) async {
     final String? uid = GoogleAuthService.instance.firebaseUid;
-    if (uid == null || _isSyncing) {
+    final String? profileUid =
+        GoogleAuthService.instance.currentUser?.firebaseUid;
+    if (uid == null ||
+        _isSyncing ||
+        (profileUid != null && profileUid != uid)) {
       return false;
     }
 

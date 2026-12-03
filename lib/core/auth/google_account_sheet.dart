@@ -163,10 +163,13 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
           onTap: auth.isBusy
               ? null
               : () async {
-                  final bool signedIn = await auth.signIn();
-                  if (signedIn) {
-                    unawaited(CloudSyncService.instance.syncNow(controller));
-                  }
+                  await auth.switchToSavedAccount(saved);
+                  unawaited(
+                    CloudSyncService.instance.handleAccountSwitch(
+                      controller,
+                      saved.firebaseUid ?? saved.id,
+                    ),
+                  );
                 },
         ),
       _AccountOption(
@@ -210,7 +213,7 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: constraints.maxHeight - 28,
@@ -492,131 +495,123 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                                         itemCount: accountOptions.length,
                                         onTap: (int index) =>
                                             accountOptions[index].onTap?.call(),
-                                        itemBuilder:
-                                            (BuildContext context, int index) {
-                                              final option =
-                                                  accountOptions[index];
-                                              return Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 16,
-                                                      vertical: 12,
-                                                    ),
-                                                child: Row(
-                                                  children: <Widget>[
-                                                    if (option
-                                                            .accountProfile !=
-                                                        null)
-                                                      ClipOval(
-                                                        child: SizedBox(
-                                                          width: 32,
-                                                          height: 32,
-                                                          child:
-                                                              (option.accountProfile!.photoUrl !=
-                                                                      null &&
-                                                                  option
+                                        itemBuilder: (BuildContext context, int index) {
+                                          final option = accountOptions[index];
+                                          return Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 12,
+                                            ),
+                                            child: Row(
+                                              children: <Widget>[
+                                                if (option.accountProfile !=
+                                                    null)
+                                                  ClipOval(
+                                                    child: SizedBox(
+                                                      width: 32,
+                                                      height: 32,
+                                                      child:
+                                                          (option
                                                                       .accountProfile!
-                                                                      .photoUrl!
-                                                                      .isNotEmpty)
-                                                              ? Image.network(
+                                                                      .photoUrl !=
+                                                                  null &&
+                                                              option
+                                                                  .accountProfile!
+                                                                  .photoUrl!
+                                                                  .isNotEmpty)
+                                                          ? Image.network(
+                                                              option
+                                                                  .accountProfile!
+                                                                  .photoUrl!,
+                                                              fit: BoxFit.cover,
+                                                              errorBuilder: (_, _, _) => _InitialsAvatar(
+                                                                initials: GoogleAccountAvatarButton._buildInitials(
                                                                   option
-                                                                      .accountProfile!
-                                                                      .photoUrl!,
-                                                                  fit: BoxFit
-                                                                      .cover,
-                                                                  errorBuilder: (_, _, _) => _InitialsAvatar(
-                                                                    initials: GoogleAccountAvatarButton._buildInitials(
+                                                                          .accountProfile!
+                                                                          .displayName ??
                                                                       option
-                                                                              .accountProfile!
-                                                                              .displayName ??
-                                                                          option
-                                                                              .accountProfile!
-                                                                              .email,
-                                                                    ),
-                                                                    backgroundColor: colorScheme
+                                                                          .accountProfile!
+                                                                          .email,
+                                                                ),
+                                                                backgroundColor:
+                                                                    colorScheme
                                                                         .primaryContainer,
-                                                                    textColor: colorScheme
+                                                                textColor:
+                                                                    colorScheme
                                                                         .onPrimaryContainer,
-                                                                    fontSize:
-                                                                        12,
-                                                                  ),
-                                                                )
-                                                              : _InitialsAvatar(
-                                                                  initials: GoogleAccountAvatarButton._buildInitials(
+                                                                fontSize: 12,
+                                                              ),
+                                                            )
+                                                          : _InitialsAvatar(
+                                                              initials: GoogleAccountAvatarButton._buildInitials(
+                                                                option
+                                                                        .accountProfile!
+                                                                        .displayName ??
                                                                     option
-                                                                            .accountProfile!
-                                                                            .displayName ??
-                                                                        option
-                                                                            .accountProfile!
-                                                                            .email,
-                                                                  ),
-                                                                  backgroundColor:
-                                                                      colorScheme
-                                                                          .primaryContainer,
-                                                                  textColor:
-                                                                      colorScheme
-                                                                          .onPrimaryContainer,
-                                                                  fontSize: 12,
-                                                                ),
-                                                        ),
-                                                      )
-                                                    else
-                                                      M3ETonalIcon(
-                                                        icon: option.icon,
-                                                        iconColor:
-                                                            option.iconColor,
-                                                        backgroundColor: option
-                                                            .iconColor
-                                                            .withValues(
-                                                              alpha: 0.14,
+                                                                        .accountProfile!
+                                                                        .email,
+                                                              ),
+                                                              backgroundColor:
+                                                                  colorScheme
+                                                                      .primaryContainer,
+                                                              textColor: colorScheme
+                                                                  .onPrimaryContainer,
+                                                              fontSize: 12,
                                                             ),
-                                                        size: 32,
-                                                        iconSize: 18,
-                                                      ),
-                                                    const SizedBox(width: 14),
-                                                    Expanded(
-                                                      child: Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: <Widget>[
-                                                          Text(
-                                                            option.title,
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style:
-                                                                const TextStyle(
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w500,
-                                                                  fontSize: 15,
-                                                                ),
-                                                          ),
-                                                          if (option.subtitle !=
-                                                              null)
-                                                            Text(
-                                                              option.subtitle!,
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: theme
-                                                                  .textTheme
-                                                                  .bodySmall
-                                                                  ?.copyWith(
-                                                                    color: colorScheme
-                                                                        .onSurfaceVariant,
-                                                                  ),
-                                                            ),
-                                                        ],
-                                                      ),
                                                     ),
-                                                  ],
+                                                  )
+                                                else
+                                                  M3ETonalIcon(
+                                                    icon: option.icon,
+                                                    iconColor: option.iconColor,
+                                                    backgroundColor: option
+                                                        .iconColor
+                                                        .withValues(
+                                                          alpha: 0.14,
+                                                        ),
+                                                    size: 32,
+                                                    iconSize: 18,
+                                                  ),
+                                                const SizedBox(width: 14),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: <Widget>[
+                                                      Text(
+                                                        option.title,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                          fontSize: 15,
+                                                        ),
+                                                      ),
+                                                      if (option.subtitle !=
+                                                          null)
+                                                        Text(
+                                                          option.subtitle!,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: theme
+                                                              .textTheme
+                                                              .bodySmall
+                                                              ?.copyWith(
+                                                                color: colorScheme
+                                                                    .onSurfaceVariant,
+                                                              ),
+                                                        ),
+                                                    ],
+                                                  ),
                                                 ),
-                                              );
-                                            },
+                                              ],
+                                            ),
+                                          );
+                                        },
                                       ),
                                     )
                                   : const SizedBox.shrink(),
