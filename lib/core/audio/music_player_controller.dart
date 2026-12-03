@@ -2604,6 +2604,22 @@ class MusicPlayerController extends ChangeNotifier {
     return true;
   }
 
+  /// Clears all user-scoped local library data (liked songs, history,
+  /// playlists, and behavior stats) when switching to a different account.
+  Future<void> clearLocalAccountData() async {
+    _likedSongs.clear();
+    _history.clear();
+    await _persistLikedSongs();
+    await _persistHistory();
+    await _playlistService?.clearAllPlaylists();
+    behaviorTracker.reset();
+    final File? bFile = _behaviorFile;
+    if (bFile != null) {
+      await _writeJsonAtomically(bFile, behaviorTracker.toMap());
+    }
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     AudioRouteService.instance.currentRouteNotifier.removeListener(

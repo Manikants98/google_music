@@ -111,6 +111,14 @@ class PlaylistService extends ChangeNotifier {
     return true;
   }
 
+  /// Clears all locally stored custom playlists (used when switching accounts).
+  Future<void> clearAllPlaylists() async {
+    if (_playlists.isEmpty) return;
+    _playlists.clear();
+    await _persist();
+    notifyListeners();
+  }
+
   /// Deletes a playlist by its [id].
   Future<bool> deletePlaylist(String id) async {
     final index = _playlists.indexWhere((PlaylistModel p) => p.id == id);

@@ -59,6 +59,7 @@ class GoogleAuthService extends ChangeNotifier {
       '143651174318-3v308tam8kveeg2ep1nrq2i709otu2tk.apps.googleusercontent.com';
 
   GoogleUserProfile? _currentUser;
+  List<GoogleUserProfile> _knownAccounts = <GoogleUserProfile>[];
   StreamSubscription<GoogleSignInAuthenticationEvent>? _authSub;
   bool _initialized = false;
   bool _isBusy = false;
@@ -66,6 +67,18 @@ class GoogleAuthService extends ChangeNotifier {
 
   /// Currently signed-in Google profile, or null if signed out.
   GoogleUserProfile? get currentUser => _currentUser;
+
+  /// All Google accounts previously signed into this app on this device.
+  List<GoogleUserProfile> get knownAccounts =>
+      List<GoogleUserProfile>.unmodifiable(_knownAccounts);
+
+  /// Previously signed-in Google accounts excluding the active [currentUser].
+  List<GoogleUserProfile> get otherAccounts => _knownAccounts
+      .where(
+        (GoogleUserProfile a) =>
+            a.id != _currentUser?.id && a.email != _currentUser?.email,
+      )
+      .toList(growable: false);
 
   /// Whether a Google account is currently signed in.
   bool get isSignedIn => _currentUser != null;
@@ -84,12 +97,28 @@ class GoogleAuthService extends ChangeNotifier {
     if (_initialized) return;
     _initialized = true;
     try {
+      _knownAccounts = await _readKnownAccounts();
       _currentUser = await _readSavedProfile();
       if (_currentUser != null) {
+        await _rememberAccount(_currentUser!);
         notifyListeners();
       }
 
       await GoogleSignIn.instance.initialize(serverClientId: _serverClientId);
+      if (_currentUser != null && FirebaseAuth.instance.currentUser == null) {
+        try {
+          final GoogleSignInAccount? silentAccount = await GoogleSignIn.instance
+              .attemptLightweightAuthentication();
+          final String? idToken = silentAccount?.authentication.idToken;
+          if (idToken != null && idToken.isNotEmpty) {
+            await FirebaseAuth.instance.signInWithCredential(
+              GoogleAuthProvider.credential(idToken: idToken),
+            );
+          }
+        } catch (e) {
+          debugPrint('[GoogleAuthService] Silent Firebase sign-in error: $e');
+        }
+      }
       _authSub = GoogleSignIn.instance.authenticationEvents.listen(
         (GoogleSignInAuthenticationEvent event) {
           if (event is GoogleSignInAuthenticationEventSignOut) {
@@ -133,6 +162,7 @@ class GoogleAuthService extends ChangeNotifier {
       );
       _currentUser = profile;
       await _writeSavedProfile(profile);
+      await _rememberAccount(profile);
       _isBusy = false;
       notifyListeners();
       return true;
@@ -212,6 +242,52 @@ class GoogleAuthService extends ChangeNotifier {
       await file.writeAsString(jsonEncode(profile.toJson()));
     } catch (e) {
       debugPrint('[GoogleAuthService] Persist profile error: $e');
+    }
+  }
+
+  /// Resolves the local JSON file storing previously used account profiles.
+  Future<File> _resolveKnownAccountsFile() async {
+    final docDir = await getApplicationDocumentsDirectory();
+    final noBackupDir = Directory('${docDir.parent.path}/no_backup');
+    if (await noBackupDir.exists()) {
+      return File('${noBackupDir.path}/google_auth_accounts.json');
+    }
+    return File('${docDir.path}/google_auth_accounts.json');
+  }
+
+  /// Reads all previously signed-in Google accounts stored locally.
+  Future<List<GoogleUserProfile>> _readKnownAccounts() async {
+    try {
+      final file = await _resolveKnownAccountsFile();
+      if (!await file.exists()) return <GoogleUserProfile>[];
+      final dynamic decoded = jsonDecode(await file.readAsString());
+      if (decoded is List) {
+        return decoded
+            .whereType<Map<String, dynamic>>()
+            .map(GoogleUserProfile.fromJson)
+            .where((GoogleUserProfile p) => p.email.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return <GoogleUserProfile>[];
+  }
+
+  /// Adds or updates [profile] at the top of [_knownAccounts] and persists it.
+  Future<void> _rememberAccount(GoogleUserProfile profile) async {
+    if (profile.email.isEmpty) return;
+    _knownAccounts.removeWhere(
+      (GoogleUserProfile a) => a.id == profile.id || a.email == profile.email,
+    );
+    _knownAccounts.insert(0, profile);
+    try {
+      final file = await _resolveKnownAccountsFile();
+      await file.writeAsString(
+        jsonEncode(
+          _knownAccounts.map((GoogleUserProfile p) => p.toJson()).toList(),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[GoogleAuthService] Persist known accounts error: $e');
     }
   }
 

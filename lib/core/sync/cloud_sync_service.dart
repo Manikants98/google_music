@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../models/playlist_model.dart';
 import '../../models/song_model.dart';
 import '../audio/music_player_controller.dart';
 import '../auth/google_auth_service.dart';
+import '../update/app_update_service.dart';
 
 /// Manages bidirectional Cloud Firestore backup and restore for liked songs,
 /// custom playlists, listening history, and playback statistics.
@@ -90,12 +95,21 @@ class CloudSyncService extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final String? previousOwnerUid = await _readOwnerUid();
+      if (previousOwnerUid != null &&
+          previousOwnerUid.isNotEmpty &&
+          previousOwnerUid != uid) {
+        await controller.clearLocalAccountData();
+      }
+      await _writeOwnerUid(uid);
+
       final DocumentReference<Map<String, dynamic>> userDoc = _firestore
           .collection('users')
           .doc(uid);
       final CollectionReference<Map<String, dynamic>> libraryCol = userDoc
           .collection('library');
 
+      await _syncUserAndDeviceInfo(userDoc, uid);
       await _syncLikedSongs(libraryCol.doc('liked_songs'), controller);
       await _syncPlaylists(userDoc.collection('playlists'), controller);
       await _syncHistory(libraryCol.doc('history'), controller);
@@ -203,6 +217,106 @@ class CloudSyncService extends ChangeNotifier {
     }, SetOptions(merge: true));
   }
 
+  Future<void> _syncUserAndDeviceInfo(
+    DocumentReference<Map<String, dynamic>> userDoc,
+    String uid,
+  ) async {
+    final GoogleUserProfile? profile = GoogleAuthService.instance.currentUser;
+    final ({String deviceKey, Map<String, dynamic> data}) device =
+        await _collectDeviceInfo();
+
+    await userDoc.set(<String, dynamic>{
+      'uid': uid,
+      'email': profile?.email ?? '',
+      'displayName': profile?.displayName ?? '',
+      'photoUrl': profile?.photoUrl ?? '',
+      'appVersion': AppUpdateService.currentAppVersion,
+      'platform': device.data['platform'],
+      'locale': device.data['locale'],
+      'timeZone': device.data['timeZone'],
+      'deviceBrand': device.data['brand'] ?? device.data['manufacturer'] ?? '',
+      'deviceModel': device.data['model'] ?? device.data['computerName'] ?? '',
+      'deviceName': device.data['deviceName'] ?? '',
+      'osVersion': device.data['osVersion'] ?? Platform.operatingSystemVersion,
+      'lastActiveAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    await userDoc
+        .collection('devices')
+        .doc(device.deviceKey)
+        .set(<String, dynamic>{
+          ...device.data,
+          'lastSeenAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+  }
+
+  Future<({String deviceKey, Map<String, dynamic> data})>
+  _collectDeviceInfo() async {
+    final DeviceInfoPlugin plugin = DeviceInfoPlugin();
+    final Map<String, dynamic> data = <String, dynamic>{
+      'platform': Platform.operatingSystem,
+      'locale': Platform.localeName,
+      'timeZone': DateTime.now().timeZoneName,
+      'appVersion': AppUpdateService.currentAppVersion,
+    };
+    String rawKey = '${Platform.operatingSystem}_${Platform.localHostname}';
+
+    try {
+      if (Platform.isAndroid) {
+        final AndroidDeviceInfo info = await plugin.androidInfo;
+        data['deviceName'] = info.name;
+        data['brand'] = info.brand;
+        data['manufacturer'] = info.manufacturer;
+        data['model'] = info.model;
+        data['device'] = info.device;
+        data['product'] = info.product;
+        data['hardware'] = info.hardware;
+        data['osVersion'] =
+            'Android ${info.version.release} (SDK ${info.version.sdkInt})';
+        data['sdkInt'] = info.version.sdkInt;
+        data['isPhysicalDevice'] = info.isPhysicalDevice;
+        data['supportedAbis'] = info.supportedAbis;
+        rawKey = '${info.brand}_${info.model}_${info.id}';
+      } else if (Platform.isIOS) {
+        final IosDeviceInfo info = await plugin.iosInfo;
+        data['brand'] = 'Apple';
+        data['model'] = info.utsname.machine;
+        data['deviceName'] = info.name;
+        data['osVersion'] = '${info.systemName} ${info.systemVersion}';
+        data['isPhysicalDevice'] = info.isPhysicalDevice;
+        rawKey = 'ios_${info.utsname.machine}_${info.identifierForVendor ?? ''}';
+      } else if (Platform.isMacOS) {
+        final MacOsDeviceInfo info = await plugin.macOsInfo;
+        data['brand'] = 'Apple';
+        data['model'] = info.model;
+        data['computerName'] = info.computerName;
+        data['arch'] = info.arch;
+        data['osVersion'] = info.osRelease;
+        rawKey = 'macos_${info.model}_${info.computerName}';
+      } else if (Platform.isWindows) {
+        final WindowsDeviceInfo info = await plugin.windowsInfo;
+        data['computerName'] = info.computerName;
+        data['model'] = info.productName;
+        data['osVersion'] = '${info.productName} (${info.displayVersion})';
+        data['cores'] = info.numberOfCores;
+        data['memoryMb'] = info.systemMemoryInMegabytes;
+        rawKey = 'windows_${info.computerName}';
+      }
+    } catch (e) {
+      debugPrint('[CloudSyncService] Device info collection error: $e');
+    }
+
+    final String sanitizedKey = rawKey
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_-]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return (
+      deviceKey: sanitizedKey.isEmpty ? 'unknown_device' : sanitizedKey,
+      data: data,
+    );
+  }
+
   List<SongModel> _parseSongList(List<dynamic> rawList) {
     final List<SongModel> parsed = <SongModel>[];
     for (final dynamic item in rawList) {
@@ -211,5 +325,34 @@ class CloudSyncService extends ChangeNotifier {
       }
     }
     return parsed;
+  }
+
+  Future<File> _resolveMetaFile() async {
+    final Directory dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/cloud_sync_meta.json');
+  }
+
+  Future<String?> _readOwnerUid() async {
+    try {
+      final File file = await _resolveMetaFile();
+      if (!await file.exists()) return null;
+      final dynamic decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map) {
+        return decoded['ownerUid']?.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _writeOwnerUid(String uid) async {
+    try {
+      final File file = await _resolveMetaFile();
+      await file.writeAsString(
+        jsonEncode(<String, dynamic>{'ownerUid': uid}),
+        flush: true,
+      );
+    } catch (e) {
+      debugPrint('[CloudSyncService] Failed to persist ownerUid: $e');
+    }
   }
 }
