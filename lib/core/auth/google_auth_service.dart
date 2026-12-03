@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:path_provider/path_provider.dart';
@@ -69,6 +70,9 @@ class GoogleAuthService extends ChangeNotifier {
   /// Whether a Google account is currently signed in.
   bool get isSignedIn => _currentUser != null;
 
+  /// Active Firebase Auth user ID for Firestore security rules, or null if not signed into Firebase.
+  String? get firebaseUid => FirebaseAuth.instance.currentUser?.uid;
+
   /// Whether a sign-in or sign-out operation is currently in progress.
   bool get isBusy => _isBusy;
 
@@ -115,6 +119,12 @@ class GoogleAuthService extends ChangeNotifier {
         await init();
       }
       final account = await GoogleSignIn.instance.authenticate();
+      final String? idToken = account.authentication.idToken;
+      if (idToken != null && idToken.isNotEmpty) {
+        await FirebaseAuth.instance.signInWithCredential(
+          GoogleAuthProvider.credential(idToken: idToken),
+        );
+      }
       final profile = GoogleUserProfile(
         id: account.id,
         displayName: account.displayName,
@@ -154,6 +164,7 @@ class GoogleAuthService extends ChangeNotifier {
 
     try {
       await _writeSavedProfile(null);
+      await FirebaseAuth.instance.signOut();
       await GoogleSignIn.instance.signOut();
       _currentUser = null;
     } catch (e) {

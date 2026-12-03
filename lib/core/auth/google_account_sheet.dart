@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../features/stats/presentation/stats_screen.dart';
 import '../audio/music_player_controller.dart';
 import '../offline/download_notification_service.dart';
+import '../sync/cloud_sync_service.dart';
 import '../widgets/m3e_widgets.dart';
 import 'google_auth_service.dart';
 
@@ -150,7 +152,10 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
         onTap: auth.isBusy
             ? null
             : () async {
-                await auth.signIn();
+                final bool signedIn = await auth.signIn();
+                if (signedIn) {
+                  unawaited(CloudSyncService.instance.syncNow(controller));
+                }
               },
       ),
       if (user != null) ...<_AccountOption>[
@@ -176,7 +181,7 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
     ];
 
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLow,
+      backgroundColor: colorScheme.surface.withValues(alpha: 1.0),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
@@ -320,9 +325,10 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                           decoration: const M3EButtonDecoration(
                             haptic: M3EHapticFeedback.light,
                           ),
+
                           label: const Text('Manage your Google Account'),
                           style: M3EButtonStyle.outlined,
-                          size: M3EButtonSize.md,
+                          size: M3EButtonSize.sm,
                           onPressed: () {
                             DownloadNotificationService.openUrl(
                               'https://myaccount.google.com',
@@ -357,7 +363,14 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                           onPressed: auth.isBusy
                               ? null
                               : () async {
-                                  await auth.signIn();
+                                  final bool signedIn = await auth.signIn();
+                                  if (signedIn) {
+                                    unawaited(
+                                      CloudSyncService.instance.syncNow(
+                                        controller,
+                                      ),
+                                    );
+                                  }
                                 },
                         ),
                       const SizedBox(height: 22),
@@ -436,9 +449,21 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                                       padding: const EdgeInsets.only(top: 2),
                                       child: M3EList(
                                         color: colorScheme.surfaceContainer,
-                                        outerRadius: 20,
+                                        outerRadius: 24,
                                         innerRadius: 4,
                                         gap: 2,
+                                        borderRadiusBuilder:
+                                            (int index, M3ECardPosition _) {
+                                              final bool isLast =
+                                                  index ==
+                                                  accountOptions.length - 1;
+                                              return BorderRadius.vertical(
+                                                top: const Radius.circular(4),
+                                                bottom: Radius.circular(
+                                                  isLast ? 24 : 4,
+                                                ),
+                                              );
+                                            },
                                         haptic: M3EHapticFeedback.light,
                                         itemCount: accountOptions.length,
                                         onTap: (int index) =>
@@ -537,46 +562,6 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: <Widget>[
-                                M3EButton(
-                                  decoration: const M3EButtonDecoration(
-                                    haptic: M3EHapticFeedback.light,
-                                  ),
-                                  label: const Text('Your Activity'),
-                                  style: M3EButtonStyle.text,
-                                  size: M3EButtonSize.sm,
-                                  onPressed: () {
-                                    Navigator.of(context).pop();
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => const StatsScreen(),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(width: 4),
-                                M3EButton(
-                                  decoration: const M3EButtonDecoration(
-                                    haptic: M3EHapticFeedback.light,
-                                  ),
-                                  label: const Text('Clean up space'),
-                                  style: M3EButtonStyle.text,
-                                  size: M3EButtonSize.sm,
-                                  onPressed: () {
-                                    controller.clearStreamCache();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Audio stream cache cleared',
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
                           ],
                         ),
                       ),

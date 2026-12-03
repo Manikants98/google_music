@@ -2567,6 +2567,43 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
+  /// Merges [cloudSongs] into the local liked songs list without duplicating
+  /// existing entries by [SongModel.id], persisting and notifying if changed.
+  Future<bool> mergeCloudLikedSongs(List<SongModel> cloudSongs) async {
+    final Set<String> existingIds = _likedSongs
+        .map((SongModel s) => s.id)
+        .toSet();
+    final List<SongModel> missing = cloudSongs
+        .where((SongModel s) => !existingIds.contains(s.id))
+        .toList();
+    if (missing.isEmpty) return false;
+
+    _likedSongs.addAll(missing);
+    await _persistLikedSongs();
+    notifyListeners();
+    return true;
+  }
+
+  /// Merges [cloudSongs] into the local listening history without duplicating
+  /// existing entries by [SongModel.id], capped at 150 items.
+  Future<bool> mergeCloudHistory(List<SongModel> cloudSongs) async {
+    final Set<String> existingIds = _history
+        .map((SongModel s) => s.id)
+        .toSet();
+    final List<SongModel> missing = cloudSongs
+        .where((SongModel s) => !existingIds.contains(s.id))
+        .toList();
+    if (missing.isEmpty) return false;
+
+    _history.addAll(missing);
+    if (_history.length > 150) {
+      _history.removeRange(150, _history.length);
+    }
+    await _persistHistory();
+    notifyListeners();
+    return true;
+  }
+
   @override
   void dispose() {
     AudioRouteService.instance.currentRouteNotifier.removeListener(

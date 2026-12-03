@@ -26,6 +26,9 @@ class _SettingsItem {
   /// Descriptive subtitle.
   final String subtitle;
 
+  /// Optional custom leading widget replacing [icon].
+  final Widget? leading;
+
   /// Optional trailing widget.
   final Widget? trailing;
 
@@ -37,6 +40,7 @@ class _SettingsItem {
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.leading,
     this.trailing,
     this.onTap,
   });
@@ -138,7 +142,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         slivers: <Widget>[
           _buildSettingsGroup(
             context: context,
-            title: 'Google Account',
+            title: 'Account',
             icon: Icons.account_circle_rounded,
             controller: controller,
             colorScheme: colorScheme,
@@ -146,13 +150,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
             items: auth.isSignedIn
                 ? <_SettingsItem>[
                     _SettingsItem(
-                      icon: Icons.verified_user_rounded,
+                      icon: Icons.person_rounded,
+                      leading:
+                          (auth.currentUser?.photoUrl != null &&
+                              auth.currentUser!.photoUrl!.isNotEmpty)
+                          ? SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.network(
+                                  auth.currentUser!.photoUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const M3ETonalIcon(
+                                    icon: Icons.person_rounded,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : null,
                       title: auth.currentUser?.displayName ?? 'Google Account',
                       subtitle: auth.currentUser?.email ?? 'Signed in',
-                      trailing: Icon(
-                        Icons.chevron_right_rounded,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
                       onTap: () => GoogleAccountDialog.show(context),
                     ),
                   ]
@@ -590,63 +608,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
             child: M3EList(
-                color: colorScheme.surfaceContainerLow,
-                outerRadius: 16,
-                innerRadius: 4,
-                gap: 2,
-                haptic: M3EHapticFeedback.light,
-                onTap: (int index) {
-                  items[index].onTap?.call();
-                },
-                itemCount: items.length,
-                itemBuilder: (BuildContext context, int index) {
-                  final item = items[index];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        M3ETonalIcon(icon: item.icon),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                item.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  letterSpacing: -0.1,
-                                ),
+              color: colorScheme.surfaceContainerLow,
+              outerRadius: 16,
+              innerRadius: 4,
+              gap: 2,
+              haptic: M3EHapticFeedback.light,
+              onTap: (int index) {
+                items[index].onTap?.call();
+              },
+              itemCount: items.length,
+              itemBuilder: (BuildContext context, int index) {
+                final item = items[index];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      item.leading ?? M3ETonalIcon(icon: item.icon),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                letterSpacing: -0.1,
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item.subtitle,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontSize: 12,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        if (item.trailing != null) ...<Widget>[
-                          const SizedBox(width: 8),
-                          item.trailing!,
-                        ],
+                      ),
+                      if (item.trailing != null) ...<Widget>[
+                        const SizedBox(width: 8),
+                        item.trailing!,
                       ],
-                    ),
-                  );
-                },
-              ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
