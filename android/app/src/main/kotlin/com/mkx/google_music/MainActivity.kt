@@ -137,9 +137,9 @@ class MainActivity : AudioServiceActivity() {
                             @Suppress("DEPRECATION")
                             packageManager.getPackageInfo(packageName, 0)
                         }
-                        result.success(pInfo.versionName ?: "1.0.7")
+                        result.success(pInfo.versionName ?: "1.0.8-beta.6")
                     } catch (e: Exception) {
-                        result.success("1.0.7")
+                        result.success("1.0.8-beta.6")
                     }
                 }
                 "installApk" -> {
@@ -191,6 +191,18 @@ class MainActivity : AudioServiceActivity() {
                     UpdateCheckJobService.saveIncludeBetaPreference(this, includeBeta)
                     result.success(true)
                 }
+                "getNetworkCondition" -> {
+                    result.success(detectNetworkCondition())
+                }
+                "getSupportedAbis" -> {
+                    val abis = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        Build.SUPPORTED_ABIS.toList()
+                    } else {
+                        @Suppress("DEPRECATION")
+                        listOf(Build.CPU_ABI)
+                    }
+                    result.success(abis)
+                }
                 "showUpdateNotification" -> {
                     val version = call.argument<String>("version") ?: ""
                     val title = call.argument<String>("title") ?: "New Update"
@@ -235,6 +247,36 @@ class MainActivity : AudioServiceActivity() {
             } else {
                 pendingRoute = "now_playing"
             }
+        }
+    }
+
+    private fun detectNetworkCondition(): String {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return "unknown"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val network = cm.activeNetwork ?: return "slow"
+                val caps = cm.getNetworkCapabilities(network) ?: return "unknown"
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                    return if (caps.linkDownstreamBandwidthKbps in 1..1499) "slow" else "wifi"
+                }
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                    return if (caps.linkDownstreamBandwidthKbps in 1..1499) "slow" else "cellular"
+                }
+                "unknown"
+            } else {
+                @Suppress("DEPRECATION")
+                val info = cm.activeNetworkInfo ?: return "slow"
+                @Suppress("DEPRECATION")
+                when (info.type) {
+                    android.net.ConnectivityManager.TYPE_WIFI -> "wifi"
+                    android.net.ConnectivityManager.TYPE_MOBILE -> "cellular"
+                    else -> "unknown"
+                }
+            }
+        } catch (_: Exception) {
+            "unknown"
         }
     }
 

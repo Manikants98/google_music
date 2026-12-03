@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'audio_quality.dart';
@@ -27,11 +30,24 @@ class StreamCacheEntry {
 
 /// Extractor service retrieving direct high-bitrate audio streams.
 class AudioStreamExtractor {
+  static const MethodChannel _networkChannel = MethodChannel(
+    'com.mkx.google_music/download_notification',
+  );
+
   /// YoutubeExplode instance for parsing media manifests.
   final YoutubeExplode _client = YoutubeExplode();
 
   /// Active audio quality preference.
   AudioQuality _audioQuality = AudioQuality.high;
+
+  /// Latest measured manifest extraction latency in milliseconds.
+  int _lastExtractionMs = 0;
+
+  /// Cached Android network condition ('wifi', 'cellular', 'slow', 'unknown').
+  String _cachedNetworkCondition = 'unknown';
+
+  /// Timestamp of last native network condition check.
+  DateTime _lastNetworkCheck = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// Active audio quality preference.
   AudioQuality get audioQuality => _audioQuality;
@@ -114,13 +130,46 @@ class AudioStreamExtractor {
     }
   }
 
+  /// Refreshes native network condition on Android (throttled to every 15s).
+  Future<void> _refreshNetworkCondition() async {
+    if (!Platform.isAndroid) return;
+    if (DateTime.now().difference(_lastNetworkCheck).inSeconds < 15) return;
+    _lastNetworkCheck = DateTime.now();
+    try {
+      final result = await _networkChannel
+          .invokeMethod<String>('getNetworkCondition')
+          .timeout(const Duration(milliseconds: 400));
+      if (result != null && result.isNotEmpty) {
+        _cachedNetworkCondition = result;
+      }
+    } catch (_) {}
+  }
+
+  /// Resolves [AudioQuality.auto] to a concrete tier using network type and latency.
+  AudioQuality _resolveEffectiveQuality() {
+    if (_audioQuality != AudioQuality.auto) {
+      return _audioQuality;
+    }
+    if (_cachedNetworkCondition == 'slow' || _lastExtractionMs > 2500) {
+      return AudioQuality.low;
+    }
+    if (_cachedNetworkCondition == 'cellular' || _lastExtractionMs > 1100) {
+      return AudioQuality.normal;
+    }
+    return AudioQuality.high;
+  }
+
   /// Internal tiered manifest extraction pipeline.
   Future<List<String>> _extractCandidatesInternal(String videoId) async {
+    await _refreshNetworkCondition();
+    final sw = Stopwatch()..start();
+
     /// Tier 1: Fast-path web client extraction with watch page bypass.
     try {
       final manifest = await _client.videos.streamsClient
           .getManifest(videoId, requireWatchPage: false)
           .timeout(const Duration(seconds: 5));
+      _lastExtractionMs = sw.elapsedMilliseconds;
 
       final candidates = _extractCandidateUrls(manifest);
       if (candidates.isNotEmpty) {
@@ -137,6 +186,7 @@ class AudioStreamExtractor {
       final manifest = await _client.videos.streamsClient
           .getManifest(videoId)
           .timeout(const Duration(seconds: 10));
+      _lastExtractionMs = sw.elapsedMilliseconds;
 
       final candidates = _extractCandidateUrls(manifest);
       if (candidates.isNotEmpty) {
@@ -158,6 +208,7 @@ class AudioStreamExtractor {
             ],
           )
           .timeout(const Duration(seconds: 10));
+      _lastExtractionMs = sw.elapsedMilliseconds;
 
       final candidates = _extractCandidateUrls(manifest);
       if (candidates.isNotEmpty) {
@@ -195,7 +246,8 @@ class AudioStreamExtractor {
         .where((s) => s.container.name.toLowerCase() != 'mp4')
         .toList();
 
-    switch (_audioQuality) {
+    final effectiveQuality = _resolveEffectiveQuality();
+    switch (effectiveQuality) {
       case AudioQuality.low:
         // Prioritize lightweight streams (~50-96 kbps Opus/AAC)
         if (opusStreams.isNotEmpty) {
@@ -225,6 +277,7 @@ class AudioStreamExtractor {
         }
         break;
 
+      case AudioQuality.auto:
       case AudioQuality.high:
         // Prioritize highest bitrate available (AAC 256 / Opus high)
         if (aacStreams.isNotEmpty) {

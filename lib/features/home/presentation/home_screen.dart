@@ -5,6 +5,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/audio/music_player_controller.dart';
+import '../../../core/auth/google_account_sheet.dart';
 import '../../../core/update/app_update_service.dart';
 import '../../../core/widgets/m3e_widgets.dart';
 import '../../../models/song_model.dart';
@@ -661,6 +662,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   widget.onSearchTapped();
                 },
               ),
+              const GoogleAccountAvatarButton(),
               SizedBox(width: isDesktop ? 18 : 6),
             ],
           ),

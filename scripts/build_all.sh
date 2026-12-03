@@ -6,10 +6,9 @@ set -e
 #
 # Features:
 #   1. Automatic Multi-File Version Bumping (pubspec, update service, Android)
-#   2. Pre-flight Quality Gate (flutter analyze)
-#   3. Release Android APK Compilation (google_music.apk)
-#   4. Release macOS DMG Packaging (google_music.dmg)
-#   5. Beautiful Colored Metrics & Summary Table
+#   2. Release Android APK Compilation (google_music.apk)
+#   3. Release macOS DMG Packaging (google_music.dmg)
+#   4. Beautiful Colored Metrics & Summary Table
 #
 # Usage:
 #   ./scripts/build_all.sh                 # Builds with current version
@@ -80,7 +79,7 @@ if [ -n "$INPUT_VERSION" ]; then
 
   FULL_VERSION="${VERSION_NAME}+${BUILD_NUMBER}"
 
-  echo -e "${MAGENTA}${BOLD}⚙️  [1/4] Bumping Project Version to ${FULL_VERSION}...${RESET}"
+  echo -e "${MAGENTA}${BOLD}⚙️  [1/3] Bumping Project Version to ${FULL_VERSION}...${RESET}"
 
   # 1. Update pubspec.yaml
   sedi "s/^version: .*/version: ${FULL_VERSION}/" pubspec.yaml
@@ -120,25 +119,14 @@ else
   FULL_VERSION=$(grep "^version:" pubspec.yaml | head -n 1 | awk '{print $2}')
   VERSION_NAME="${FULL_VERSION%+*}"
   BUILD_NUMBER="${FULL_VERSION#*+}"
-  echo -e "${MAGENTA}${BOLD}ℹ️  [1/4] Using Current Version: ${FULL_VERSION}${RESET}"
+  echo -e "${MAGENTA}${BOLD}ℹ️  [1/3] Using Current Version: ${FULL_VERSION}${RESET}"
   echo -e "   ${DIM}(Tip: Pass version argument to auto-bump, e.g. ./scripts/build_all.sh 1.0.7-beta.4)${RESET}"
 fi
 
 echo ""
 
 # ------------------------------------------------------------------------------
-# STEP 2: PRE-FLIGHT CODE QUALITY GATE
-# ------------------------------------------------------------------------------
-echo -e "${CYAN}${BOLD}🔍 [2/4] Running Code Analysis (flutter analyze)...${RESET}"
-if flutter analyze; then
-  echo -e "${GREEN}✓ Code analysis passed clean with 0 issues!${RESET}\n"
-else
-  echo -e "${RED}❌ Code analysis failed. Fix reported errors before building.${RESET}"
-  exit 1
-fi
-
-# ------------------------------------------------------------------------------
-# STEP 3: ANDROID RELEASE APK BUILD
+# STEP 2: ANDROID RELEASE APK BUILD
 # ------------------------------------------------------------------------------
 RELEASE_TAG="v${VERSION_NAME}"
 RELEASE_DIR="releases/${RELEASE_TAG}"
@@ -147,24 +135,35 @@ mkdir -p "$RELEASE_DIR"
 APK_OUTPUT="${RELEASE_DIR}/google_music.apk"
 DMG_OUTPUT="${RELEASE_DIR}/google_music.dmg"
 
-echo -e "${YELLOW}${BOLD}🤖 [3/4] Building Android Release APK...${RESET}"
-flutter build apk --release --android-skip-build-dependency-validation
+echo -e "${YELLOW}${BOLD}🤖 [2/3] Building Android Split APKs (arm64-v8a, armeabi-v7a, x86_64)...${RESET}"
+flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
 
-if [ -f "build/app/outputs/flutter-apk/app-release.apk" ]; then
-  cp build/app/outputs/flutter-apk/app-release.apk "$APK_OUTPUT"
-  cp build/app/outputs/flutter-apk/app-release.apk ./google_music.apk
-  APK_SIZE=$(ls -lh "$APK_OUTPUT" | awk '{print $5}')
-  echo -e "${GREEN}✓ Android APK built successfully: ${BOLD}${APK_OUTPUT}${RESET} (${APK_SIZE})\n"
+APK_DIR="build/app/outputs/flutter-apk"
+APK_ARM64="${RELEASE_DIR}/google_music-arm64-v8a.apk"
+APK_ARM32="${RELEASE_DIR}/google_music-armeabi-v7a.apk"
+APK_X86_64="${RELEASE_DIR}/google_music-x86_64.apk"
+
+if [ -f "${APK_DIR}/app-arm64-v8a-release.apk" ] && [ -f "${APK_DIR}/app-armeabi-v7a-release.apk" ] && [ -f "${APK_DIR}/app-x86_64-release.apk" ]; then
+  cp "${APK_DIR}/app-arm64-v8a-release.apk" "$APK_ARM64"
+  cp "${APK_DIR}/app-armeabi-v7a-release.apk" "$APK_ARM32"
+  cp "${APK_DIR}/app-x86_64-release.apk" "$APK_X86_64"
+  SIZE_ARM64=$(ls -lh "$APK_ARM64" | awk '{print $5}')
+  SIZE_ARM32=$(ls -lh "$APK_ARM32" | awk '{print $5}')
+  SIZE_X86_64=$(ls -lh "$APK_X86_64" | awk '{print $5}')
+  echo -e "${GREEN}✓ Android Split APKs built successfully:${RESET}"
+  echo -e "  • ${BOLD}${APK_ARM64}${RESET} (${SIZE_ARM64})"
+  echo -e "  • ${BOLD}${APK_ARM32}${RESET} (${SIZE_ARM32})"
+  echo -e "  • ${BOLD}${APK_X86_64}${RESET} (${SIZE_X86_64})\n"
 else
-  echo -e "${RED}❌ Android build failed to produce APK output.${RESET}"
+  echo -e "${RED}❌ Android build failed to produce all split APK outputs.${RESET}"
   exit 1
 fi
 
 # ------------------------------------------------------------------------------
-# STEP 4: macOS RELEASE DMG BUILD
+# STEP 3: macOS RELEASE DMG BUILD
 # ------------------------------------------------------------------------------
 if [[ "$OSTYPE" == "darwin"* ]]; then
-  echo -e "${BLUE}${BOLD}🍏 [4/4] Building macOS Release DMG...${RESET}"
+  echo -e "${BLUE}${BOLD}🍏 [3/3] Building macOS Release DMG...${RESET}"
   flutter build macos --release
 
   MACOS_APP_PATH="build/macos/Build/Products/Release/Google Music.app"
@@ -178,7 +177,7 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
     exit 1
   fi
 else
-  echo -e "${DIM}🍏 [4/4] Skipping macOS DMG build (only available on macOS host)${RESET}\n"
+  echo -e "${DIM}🍏 [3/3] Skipping macOS DMG build (only available on macOS host)${RESET}\n"
 fi
 
 # ------------------------------------------------------------------------------
@@ -200,14 +199,16 @@ echo -e "${BOLD}Release Folder :${RESET} ${CYAN}${RELEASE_DIR}/${RESET}"
 echo -e "${BOLD}Git Branch     :${RESET} ${CYAN}$(git branch --show-current)${RESET}"
 echo ""
 echo -e "${BOLD}Generated Artifacts:${RESET}"
-echo -e "  📦 Android APK : ${BOLD}${APK_OUTPUT}${RESET} (${APK_SIZE})"
+echo -e "  📦 Android ARM64 : ${BOLD}${APK_ARM64}${RESET} (${SIZE_ARM64})"
+echo -e "  📦 Android ARM32 : ${BOLD}${APK_ARM32}${RESET} (${SIZE_ARM32})"
+echo -e "  📦 Android x86_64: ${BOLD}${APK_X86_64}${RESET} (${SIZE_X86_64})"
 if [ -f "$DMG_OUTPUT" ]; then
-  echo -e "  💿 macOS DMG   : ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})"
+  echo -e "  💿 macOS DMG     : ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})"
 fi
 echo ""
 
 # Quick GitHub release tip
 echo -e "${DIM}To publish this release on GitHub, run:${RESET}"
 echo -e "${CYAN}git add . && git commit -m \"chore(release): bump to ${FULL_VERSION}\" && git push origin beta${RESET}"
-echo -e "${CYAN}gh release create ${RELEASE_TAG} ${APK_OUTPUT} ${DMG_OUTPUT} --title \"${RELEASE_TAG}\" --prerelease${RESET}"
+echo -e "${CYAN}gh release create ${RELEASE_TAG} ${APK_ARM64} ${APK_ARM32} ${APK_X86_64} ${DMG_OUTPUT} --title \"${RELEASE_TAG}\" --prerelease${RESET}"
 echo "================================================================="

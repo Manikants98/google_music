@@ -43,3 +43,49 @@ class AppUpdateInfo {
     return '$mb MB';
   }
 }
+
+/// Snapshot of installed version, latest channel release, stable fallback, and release history.
+class AppUpdateOverview {
+  /// Currently installed semantic version string.
+  final String currentVersion;
+
+  /// Latest release matching the active channel (Stable-only or Stable + Beta).
+  final AppUpdateInfo? latestForChannel;
+
+  /// Latest formal non-prerelease stable build, used for display or downgrade.
+  final AppUpdateInfo? latestStable;
+
+  /// Recent releases fetched from GitHub (filtered by channel when on Stable).
+  final List<AppUpdateInfo> recentReleases;
+
+  /// Timestamp when this overview was fetched.
+  final DateTime checkedAt;
+
+  /// Creates an update overview snapshot.
+  const AppUpdateOverview({
+    required this.currentVersion,
+    required this.latestForChannel,
+    required this.latestStable,
+    required this.recentReleases,
+    required this.checkedAt,
+  });
+
+  /// Whether [latestForChannel] is strictly newer than [currentVersion].
+  bool get isUpdateAvailable =>
+      latestForChannel != null &&
+      isNewerVersion(latestForChannel!.version, currentVersion);
+
+  /// Whether [currentVersion] is ahead of [latestStable] (e.g. running a Beta build).
+  bool get canDowngradeToStable =>
+      latestStable != null &&
+      isNewerVersion(currentVersion, latestStable!.version);
+
+  /// Compares semantic version strings via simple delegate assigned by service.
+  static int Function(String v1, String v2)? versionComparator;
+
+  /// Returns true when [candidate] is strictly newer than [baseline].
+  static bool isNewerVersion(String candidate, String baseline) {
+    final cmp = versionComparator?.call(candidate, baseline) ?? 0;
+    return cmp > 0;
+  }
+}

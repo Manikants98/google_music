@@ -11,7 +11,6 @@ import '../../../models/song_model.dart';
 import 'audio_output_sheet.dart';
 import 'queue_bottom_sheet.dart';
 import 'sleep_timer_sheet.dart';
-import 'widgets/liquid_mesh_background.dart';
 
 /// Full screen immersive Google Music player with responsive dynamic layout and wavy soundwave slider.
 class NowPlayingSheet extends StatelessWidget {
@@ -69,19 +68,8 @@ class NowPlayingSheet extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          /// Player Background: Apple Music Liquid Mesh Canvas vs Classic Gradient
-          if (controller.isLiquidMeshEnabled)
-            Positioned.fill(
-              child: LiquidMeshBackground(
-                primaryColor: accent,
-                paletteColors: controller.dynamicPaletteColors,
-                isPlaying: controller.status == PlayerStatus.playing,
-                isDark: isDark,
-              ),
-            )
-          else
-            Positioned.fill(
-              child: AnimatedContainer(
+          Positioned.fill(
+            child: AnimatedContainer(
                 duration: const Duration(milliseconds: 600),
                 color: theme.scaffoldBackgroundColor,
                 child: DecoratedBox(

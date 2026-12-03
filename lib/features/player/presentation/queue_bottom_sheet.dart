@@ -196,7 +196,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
       minChildSize: 0.35,
       maxChildSize: 0.94,
       snap: true,
-      snapSizes: const <double>[0.60, 0.60],
+      snapSizes: const <double>[0.60, 0.94],
       builder: (BuildContext context, ScrollController sheetScrollController) {
         return Container(
           decoration: BoxDecoration(
@@ -569,32 +569,37 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 250),
-            textAlign: TextAlign.left,
-            style: TextStyle(
-              fontFamily: theme.textTheme.bodyLarge?.fontFamily,
-              fontSize: isActive ? 22 : 17,
-              fontWeight: isActive
-                  ? FontWeight.w800
-                  : (isPast ? FontWeight.w600 : FontWeight.w500),
-              color: isActive
-                  ? (theme.brightness == Brightness.dark
-                        ? Colors.white
-                        : colorScheme.onSurface)
-                  : (isPast
-                        ? (theme.brightness == Brightness.dark
-                              ? Colors.white.withValues(alpha: 0.65)
-                              : colorScheme.onSurface.withValues(alpha: 0.6))
-                        : colorScheme.onSurfaceVariant.withValues(
-                            alpha: line.isInstrumental ? 0.25 : 0.35,
-                          )),
-              letterSpacing: line.isInstrumental ? 4.0 : 0.0,
-              height: 1.45,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(line.text, textAlign: TextAlign.left),
+          child: AnimatedScale(
+            scale: isActive ? 1.0 : 0.93,
+            alignment: Alignment.centerLeft,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+              textAlign: TextAlign.left,
+              style: TextStyle(
+                fontFamily: theme.textTheme.bodyLarge?.fontFamily,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: isActive
+                    ? (theme.brightness == Brightness.dark
+                          ? Colors.white
+                          : colorScheme.onSurface)
+                    : (isPast
+                          ? (theme.brightness == Brightness.dark
+                                ? Colors.white.withValues(alpha: 0.58)
+                                : colorScheme.onSurface.withValues(alpha: 0.55))
+                          : colorScheme.onSurfaceVariant.withValues(
+                              alpha: line.isInstrumental ? 0.25 : 0.35,
+                            )),
+                letterSpacing: line.isInstrumental ? 4.0 : 0.0,
+                height: 1.4,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(line.text, textAlign: TextAlign.left),
+              ),
             ),
           ),
         ),
@@ -967,10 +972,8 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
               margin: const EdgeInsets.only(top: 8, bottom: 24),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark
-                    ? const Color(0xFF1B1B1B)
-                    : colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(14),
+                color: colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
