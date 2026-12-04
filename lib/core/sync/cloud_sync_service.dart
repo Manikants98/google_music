@@ -178,6 +178,11 @@ class CloudSyncService extends ChangeNotifier {
         mergeFromCloud: isInitialSync,
       );
       await _syncStats(libraryCol.doc('stats'), controller);
+      await _syncSettings(
+        libraryCol.doc('settings'),
+        controller,
+        mergeFromCloud: isInitialSync,
+      );
 
       _initialSyncedUid = uid;
       _lastSyncedAt = DateTime.now();
@@ -284,6 +289,25 @@ class CloudSyncService extends ChangeNotifier {
 
     await docRef.set(<String, dynamic>{
       ...controller.behaviorTracker.toMap(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> _syncSettings(
+    DocumentReference<Map<String, dynamic>> docRef,
+    MusicPlayerController controller, {
+    bool mergeFromCloud = true,
+  }) async {
+    if (mergeFromCloud) {
+      final DocumentSnapshot<Map<String, dynamic>> snap = await docRef.get();
+      final Map<String, dynamic>? data = snap.data();
+      if (data != null && data.isNotEmpty) {
+        await controller.applyCloudSettings(data);
+      }
+    }
+
+    await docRef.set(<String, dynamic>{
+      ...controller.exportSettingsMap(),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }

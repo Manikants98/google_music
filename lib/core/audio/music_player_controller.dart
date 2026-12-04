@@ -268,8 +268,8 @@ class MusicPlayerController extends ChangeNotifier {
   /// Extra loudness boost in decibels (0.0 = Off, up to 10.0 dB).
   double _loudnessBoostDb = 0.0;
 
-  /// Crossfade duration in seconds (0 = Off, up to 12s).
-  int _crossfadeSeconds = 0;
+  /// Crossfade duration in seconds (0 = Off, up to 12s; defaults to 3s).
+  int _crossfadeSeconds = 3;
 
   /// Next song currently preloaded on the standby player for crossfade.
   SongModel? _preloadedNextSong;
@@ -2615,6 +2615,85 @@ class MusicPlayerController extends ChangeNotifier {
       },
     };
     await _writeJsonAtomically(file, data);
+  }
+
+  /// Exports user-configurable app preferences for Cloud Firestore backup.
+  Map<String, dynamic> exportSettingsMap() {
+    return <String, dynamic>{
+      'themeMode': _themeMode.name,
+      'isDeveloperModeEnabled': _isDeveloperModeEnabled,
+      'isBetaChannelEnabled': _isBetaChannelEnabled,
+      'audioQuality': _audioQuality.name,
+      'appFont': _appFont.name,
+      'crossfadeSeconds': _crossfadeSeconds,
+      'isEqualizerEnabled': _isEqualizerEnabled,
+      'eqPreset': _eqPreset.name,
+      'eqBandGains': _eqBandGains,
+      'loudnessBoostDb': _loudnessBoostDb,
+    };
+  }
+
+  /// Applies user preferences restored from Cloud Firestore and persists locally.
+  Future<void> applyCloudSettings(Map<String, dynamic> data) async {
+    final String? themeName = data['themeMode']?.toString();
+    if (themeName != null) {
+      _themeMode = ThemeMode.values.firstWhere(
+        (ThemeMode m) => m.name == themeName,
+        orElse: () => ThemeMode.system,
+      );
+    }
+    final dynamic devMode = data['isDeveloperModeEnabled'];
+    if (devMode is bool) {
+      _isDeveloperModeEnabled = devMode;
+    }
+    final dynamic beta = data['isBetaChannelEnabled'];
+    if (beta is bool) {
+      _isBetaChannelEnabled = beta;
+      unawaited(AppUpdateService.syncPreferences(includeBeta: beta));
+    }
+    final String? qualityName = data['audioQuality']?.toString();
+    if (qualityName != null) {
+      _audioQuality = AudioQuality.values.firstWhere(
+        (AudioQuality q) => q.name == qualityName,
+        orElse: () => AudioQuality.high,
+      );
+    }
+    final String? fontName = data['appFont']?.toString();
+    if (fontName != null) {
+      _appFont = AppFontFamily.values.firstWhere(
+        (AppFontFamily f) => f.name == fontName,
+        orElse: () => AppFontFamily.plusJakartaSans,
+      );
+    }
+    final dynamic crossfade = data['crossfadeSeconds'];
+    if (crossfade is num) {
+      _crossfadeSeconds = crossfade.toInt().clamp(0, 12);
+    }
+    final dynamic eqEnabled = data['isEqualizerEnabled'];
+    if (eqEnabled is bool) {
+      _isEqualizerEnabled = eqEnabled;
+    }
+    final String? eqPresetName = data['eqPreset']?.toString();
+    if (eqPresetName != null) {
+      _eqPreset = EqualizerPreset.values.firstWhere(
+        (EqualizerPreset p) => p.name == eqPresetName,
+        orElse: () => EqualizerPreset.flat,
+      );
+    }
+    final dynamic rawGains = data['eqBandGains'];
+    if (rawGains is List && rawGains.isNotEmpty) {
+      _eqBandGains = rawGains
+          .map(
+            (dynamic e) => (e is num ? e.toDouble() : 0.0).clamp(-15.0, 15.0),
+          )
+          .toList();
+    }
+    final dynamic loudness = data['loudnessBoostDb'];
+    if (loudness is num) {
+      _loudnessBoostDb = loudness.toDouble().clamp(0.0, 10.0);
+    }
+    await _persistSettings();
+    notifyListeners();
   }
 
   /// Writes JSON data atomically using a temporary file to prevent corruption on unexpected termination.

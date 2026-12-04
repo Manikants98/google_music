@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/auth/google_account_sheet.dart';
+import '../../../core/sync/cloud_sync_service.dart';
 import '../../../core/widgets/m3e_widgets.dart';
 import '../../../models/song_model.dart';
 import '../../playlist/presentation/playlist_detail_screen.dart';
@@ -71,8 +72,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
           SizedBox(width: isDesktop ? 18 : 6),
         ],
       ),
-      body: CustomScrollView(
-        slivers: <Widget>[
+      body: M3ERefreshIndicator(
+        onRefresh: () async {
+          await CloudSyncService.instance.syncNow(controller);
+        },
+        color: colorScheme.primary,
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: <Widget>[
           SliverToBoxAdapter(
             child: SizedBox(
               height: 38,
@@ -588,6 +596,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
           const SliverToBoxAdapter(child: SizedBox(height: 140)),
         ],
+        ),
       ),
     );
   }
