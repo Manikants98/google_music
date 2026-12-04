@@ -4,6 +4,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../main.dart';
 import '../audio/music_player_controller.dart';
 import '../offline/download_notification_service.dart';
 import '../sync/cloud_sync_service.dart';
@@ -125,6 +126,7 @@ class GoogleAccountDialog extends StatefulWidget {
 
 class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
   bool _switchAccountExpanded = true;
+  String? _switchingAccountId;
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +150,8 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
     );
     final double offlineRatio = (usedBytes / oneGbBytes).clamp(0.015, 1.0);
 
+    final bool isBusy = auth.isBusy || _switchingAccountId != null;
+
     final List<_AccountOption> accountOptions = <_AccountOption>[
       for (final GoogleUserProfile saved in auth.otherAccounts)
         _AccountOption(
@@ -157,31 +161,52 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                   saved.displayName!.trim().isNotEmpty)
               ? saved.displayName!.trim()
               : saved.email,
-          subtitle: saved.email,
+          subtitle: _switchingAccountId == saved.id
+              ? 'Switching account...'
+              : saved.email,
           accountProfile: saved,
           iconColor: accent,
-          onTap: auth.isBusy
+          onTap: isBusy
               ? null
               : () async {
-                  await auth.switchToSavedAccount(saved);
-                  unawaited(
-                    CloudSyncService.instance.handleAccountSwitch(
-                      controller,
-                      saved.firebaseUid ?? saved.id,
-                    ),
-                  );
+                  setState(() => _switchingAccountId = saved.id);
+                  try {
+                    await Future.wait(<Future<void>>[
+                      CloudSyncService.instance.handleAccountSwitch(
+                        controller,
+                        GoogleAuthService.storageKeyForProfile(saved),
+                      ),
+                      Future<void>.delayed(const Duration(milliseconds: 550)),
+                    ]);
+                    await auth.switchToSavedAccount(saved);
+                    if (mounted) {
+                      _resetAppToRoot(saved.id);
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() => _switchingAccountId = null);
+                    }
+                  }
                 },
         ),
       _AccountOption(
         icon: Icons.add_rounded,
         title: 'Add another account',
         iconColor: accent,
-        onTap: auth.isBusy
+        onTap: isBusy
             ? null
             : () async {
+                CloudSyncService.instance.cancelPendingBackup();
                 final bool signedIn = await auth.signIn();
                 if (signedIn) {
-                  unawaited(CloudSyncService.instance.syncNow(controller));
+                  await controller.switchAccountStorage(
+                    auth.activeStorageKey,
+                    mergeGuestData: user == null,
+                  );
+                  await CloudSyncService.instance.syncNow(controller);
+                  if (mounted) {
+                    _resetAppToRoot(auth.currentUser?.id ?? 'signed_in');
+                  }
                 }
               },
       ),
@@ -198,10 +223,17 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
           icon: Icons.logout_rounded,
           title: 'Sign out',
           iconColor: colorScheme.onSurface,
-          onTap: auth.isBusy
+          onTap: isBusy
               ? null
               : () async {
+                  CloudSyncService.instance.cancelPendingBackup();
                   await auth.signOut();
+                  await controller.switchAccountStorage(auth.activeStorageKey);
+                  if (mounted) {
+                    _resetAppToRoot(
+                      'signed_out_${DateTime.now().millisecondsSinceEpoch}',
+                    );
+                  }
                 },
         ),
       ],
@@ -390,13 +422,22 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                           onPressed: auth.isBusy
                               ? null
                               : () async {
+                                  CloudSyncService.instance
+                                      .cancelPendingBackup();
                                   final bool signedIn = await auth.signIn();
                                   if (signedIn) {
-                                    unawaited(
-                                      CloudSyncService.instance.syncNow(
-                                        controller,
-                                      ),
+                                    await controller.switchAccountStorage(
+                                      auth.activeStorageKey,
+                                      mergeGuestData: true,
                                     );
+                                    await CloudSyncService.instance.syncNow(
+                                      controller,
+                                    );
+                                    if (mounted) {
+                                      _resetAppToRoot(
+                                        auth.currentUser?.id ?? 'signed_in',
+                                      );
+                                    }
                                   }
                                 },
                         ),
@@ -608,6 +649,28 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                                                     ],
                                                   ),
                                                 ),
+                                                if (option.accountProfile !=
+                                                        null &&
+                                                    _switchingAccountId ==
+                                                        option
+                                                            .accountProfile!
+                                                            .id) ...<Widget>[
+                                                  const SizedBox(width: 12),
+                                                  SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child:
+                                                        M3EProgressIndicator.circular(
+                                                          strokeWidth: 2.2,
+                                                          trackStrokeWidth: 2.2,
+                                                          color: accent,
+                                                          trackColor: accent
+                                                              .withValues(
+                                                                alpha: 0.22,
+                                                              ),
+                                                        ),
+                                                  ),
+                                                ],
                                               ],
                                             ),
                                           );
@@ -727,6 +790,20 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
           },
         ),
       ),
+    );
+  }
+  /// Clears all pushed pages and rebuilds [MainNavigationShell] for [accountKey].
+  void _resetAppToRoot(String accountKey) {
+    PaintingBinding.instance.imageCache.clear();
+    final NavigatorState? navigator =
+        rootNavigatorKey.currentState ?? Navigator.maybeOf(context);
+    navigator?.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => MainNavigationShell(
+          key: ValueKey<String>(accountKey),
+        ),
+      ),
+      (Route<dynamic> route) => false,
     );
   }
 }

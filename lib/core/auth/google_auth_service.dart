@@ -92,6 +92,20 @@ class GoogleAuthService extends ChangeNotifier {
   /// Active Firebase Auth user ID for Firestore security rules, or null if not signed into Firebase.
   String? get firebaseUid => FirebaseAuth.instance.currentUser?.uid;
 
+  /// Filesystem-safe storage folder key for the currently active account (or `'guest'`).
+  String get activeStorageKey => storageKeyForProfile(_currentUser);
+
+  /// Computes a filesystem-safe folder key for [profile], or `'guest'` if null.
+  static String storageKeyForProfile(GoogleUserProfile? profile) {
+    if (profile == null) return 'guest';
+    final String raw =
+        (profile.firebaseUid != null && profile.firebaseUid!.isNotEmpty)
+        ? profile.firebaseUid!
+        : profile.id;
+    final String sanitized = raw.replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_');
+    return sanitized.isEmpty ? 'guest' : sanitized;
+  }
+
   /// Whether a sign-in or sign-out operation is currently in progress.
   bool get isBusy => _isBusy;
 

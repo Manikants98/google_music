@@ -14,6 +14,7 @@ import '../../models/playback_state.dart';
 import '../../models/playlist_model.dart';
 import '../../models/song_model.dart';
 import '../analytics/user_behavior_tracker.dart';
+import '../auth/google_auth_service.dart';
 import '../network/innertube_client.dart';
 import '../network/lyrics_service.dart';
 import '../offline/download_notification_service.dart';
@@ -95,6 +96,10 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Monotonic session counter to prevent race conditions during rapid track switching.
   int _sessionToken = 0;
+
+  bool _isHandlingTrackCompletion = false;
+  bool _pausedByInterruption = false;
+  String? _retriedSongId;
 
   /// Currently loaded song track.
   SongModel? _currentSong;
@@ -343,10 +348,25 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> _initializeInternal() async {
     try {
       final docDir = await getApplicationDocumentsDirectory();
-      _likedSongsFile = File('${docDir.path}/liked_songs.json');
-      _historyFile = File('${docDir.path}/playback_history.json');
-      _recentSearchesFile = File('${docDir.path}/recent_searches.json');
-      _behaviorFile = File('${docDir.path}/user_behavior.json');
+      _activeAccountKey = GoogleAuthService.instance.activeStorageKey;
+      final accountDir = await _ensureAccountDir(docDir, _activeAccountKey);
+      await _migrateLegacyAccountFile(
+        File('${docDir.path}/liked_songs.json'),
+        File('${accountDir.path}/liked_songs.json'),
+      );
+      await _migrateLegacyAccountFile(
+        File('${docDir.path}/playback_history.json'),
+        File('${accountDir.path}/playback_history.json'),
+      );
+      await _migrateLegacyAccountFile(
+        File('${docDir.path}/recent_searches.json'),
+        File('${accountDir.path}/recent_searches.json'),
+      );
+      await _migrateLegacyAccountFile(
+        File('${docDir.path}/user_behavior.json'),
+        File('${accountDir.path}/user_behavior.json'),
+      );
+      _assignAccountFiles(accountDir);
       _settingsFile = File('${docDir.path}/app_settings.json');
 
       await Future.wait<void>(<Future<void>>[
@@ -1002,6 +1022,27 @@ class MusicPlayerController extends ChangeNotifier {
         }
       }),
     );
+
+    _playerSubscriptions.add(
+      player.playbackEventStream.listen(
+        (_) {},
+        onError: (Object error, StackTrace stackTrace) {
+          if (!identical(player, _activePlayer)) return;
+          final SongModel? failedSong = _currentSong;
+          if (failedSong == null) return;
+          debugPrint(
+            '[MusicPlayerController] Player stream error for ${failedSong.title}: $error',
+          );
+          failedSong.audioStreamUrl = null;
+          if (_retriedSongId != failedSong.id) {
+            _retriedSongId = failedSong.id;
+            unawaited(playSong(failedSong, initialPosition: _position));
+          } else if (_queue.length > 1) {
+            unawaited(playNext());
+          }
+        },
+      ),
+    );
   }
 
   /// Listens to system audio session events such as headphone disconnects and interruptions.
@@ -1025,6 +1066,7 @@ class MusicPlayerController extends ChangeNotifier {
                 case AudioInterruptionType.pause:
                 case AudioInterruptionType.unknown:
                   if (isPlaying) {
+                    _pausedByInterruption = true;
                     pause();
                   }
                   break;
@@ -1036,6 +1078,10 @@ class MusicPlayerController extends ChangeNotifier {
                   break;
                 case AudioInterruptionType.pause:
                 case AudioInterruptionType.unknown:
+                  if (_pausedByInterruption) {
+                    _pausedByInterruption = false;
+                    unawaited(resume());
+                  }
                   break;
               }
             }
@@ -1068,36 +1114,42 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Handles automatic track advancement upon completion.
   void _onTrackCompleted() async {
-    if (_currentSong != null) {
-      behaviorTracker.recordSongCompleted(_currentSong!);
-    }
-
-    if (_sleepTimerEndOfTrack) {
-      _cancelSleepTimerInternal();
-      await pause();
-      notifyListeners();
-      return;
-    }
-
-    if (_loopMode == LoopMode.one) {
-      await seek(Duration.zero);
-      await resume();
-      return;
-    }
-
-    if (_currentIndex + 1 >= _queue.length && _loopMode != LoopMode.all) {
-      if (!_isPlaylistQueue) {
-        await ensureAutoplayQueue(force: true);
+    if (_isHandlingTrackCompletion) return;
+    _isHandlingTrackCompletion = true;
+    try {
+      if (_currentSong != null) {
+        behaviorTracker.recordSongCompleted(_currentSong!);
       }
-    }
 
-    if (_currentIndex + 1 < _queue.length || _loopMode == LoopMode.all) {
-      await playNext();
-    } else {
-      _status = PlayerStatus.paused;
-      await seek(Duration.zero);
-      _syncAudioNotification();
-      notifyListeners();
+      if (_sleepTimerEndOfTrack) {
+        _cancelSleepTimerInternal();
+        await pause();
+        notifyListeners();
+        return;
+      }
+
+      if (_loopMode == LoopMode.one) {
+        await seek(Duration.zero);
+        await resume();
+        return;
+      }
+
+      if (_currentIndex + 1 >= _queue.length && _loopMode != LoopMode.all) {
+        if (!_isPlaylistQueue) {
+          await ensureAutoplayQueue(force: true);
+        }
+      }
+
+      if (_currentIndex + 1 < _queue.length || _loopMode == LoopMode.all) {
+        await playNext();
+      } else {
+        _status = PlayerStatus.paused;
+        await seek(Duration.zero);
+        _syncAudioNotification();
+        notifyListeners();
+      }
+    } finally {
+      _isHandlingTrackCompletion = false;
     }
   }
 
@@ -1142,6 +1194,10 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
 
+    _pausedByInterruption = false;
+    if (_retriedSongId != song.id) {
+      _retriedSongId = null;
+    }
     song.isLiked = isSongLiked(song.id);
     _currentSong = song;
     unawaited(_persistSettings());
@@ -1188,12 +1244,19 @@ class MusicPlayerController extends ChangeNotifier {
       }
 
       if (!loaded) {
+        song.audioStreamUrl = null;
+        if (_retriedSongId != song.id) {
+          _retriedSongId = song.id;
+          await playSong(song, initialPosition: initialPosition);
+          return;
+        }
         _status = PlayerStatus.error;
         _errorMessage = 'Could not load audio stream.';
         notifyListeners();
         return;
       }
 
+      _retriedSongId = null;
       await _player.play();
       _status = PlayerStatus.playing;
       _syncAudioNotification();
@@ -2294,7 +2357,11 @@ class MusicPlayerController extends ChangeNotifier {
         for (final item in decoded) {
           if (item is Map<String, dynamic>) {
             final song = SongModel.fromMap(item);
-            song.isLiked = isSongLiked(song.id);
+            _pausedByInterruption = false;
+    if (_retriedSongId != song.id) {
+      _retriedSongId = null;
+    }
+    song.isLiked = isSongLiked(song.id);
             _history.add(song);
           }
         }
@@ -2327,7 +2394,11 @@ class MusicPlayerController extends ChangeNotifier {
         for (final item in decoded) {
           if (item is Map<String, dynamic>) {
             final song = SongModel.fromMap(item);
-            song.isLiked = isSongLiked(song.id);
+            _pausedByInterruption = false;
+    if (_retriedSongId != song.id) {
+      _retriedSongId = null;
+    }
+    song.isLiked = isSongLiked(song.id);
             _recentSearches.add(song);
           }
         }
@@ -2454,10 +2525,6 @@ class MusicPlayerController extends ChangeNotifier {
             (ThemeMode m) => m.name == modeName,
             orElse: () => ThemeMode.system,
           );
-        }
-        final autoplay = decoded['isAutoplayEnabled'] as bool?;
-        if (autoplay != null) {
-          _isAutoplayEnabled = autoplay;
         }
         final devMode = decoded['isDeveloperModeEnabled'] as bool?;
         if (devMode != null) {
@@ -2602,6 +2669,103 @@ class MusicPlayerController extends ChangeNotifier {
     await _persistHistory();
     notifyListeners();
     return true;
+  }
+
+  String _activeAccountKey = 'guest';
+
+  Future<Directory> _ensureAccountDir(
+    Directory docDir,
+    String accountKey,
+  ) async {
+    final dir = Directory('${docDir.path}/accounts/$accountKey');
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<void> _migrateLegacyAccountFile(File legacy, File target) async {
+    if (!await target.exists() && await legacy.exists()) {
+      await legacy.rename(target.path);
+    }
+  }
+
+  void _assignAccountFiles(Directory accountDir) {
+    _likedSongsFile = File('${accountDir.path}/liked_songs.json');
+    _historyFile = File('${accountDir.path}/playback_history.json');
+    _recentSearchesFile = File('${accountDir.path}/recent_searches.json');
+    _behaviorFile = File('${accountDir.path}/user_behavior.json');
+  }
+
+  /// Switches local library, history, recent searches, behavior stats, and
+  /// playlists to [accountKey] without erasing other accounts' local caches.
+  /// When [mergeGuestData] is true and switching from `'guest'`, guest liked
+  /// songs, history, and playlists are migrated into the signed-in account.
+  Future<void> switchAccountStorage(
+    String accountKey, {
+    bool mergeGuestData = false,
+  }) async {
+    if (_activeAccountKey == accountKey && _isUserDataLoaded) return;
+
+    final bool shouldMigrateGuest =
+        mergeGuestData && _activeAccountKey == 'guest' && accountKey != 'guest';
+    List<SongModel> guestLiked = const <SongModel>[];
+    List<SongModel> guestHistory = const <SongModel>[];
+    List<PlaylistModel> guestPlaylists = const <PlaylistModel>[];
+
+    _behaviorDebounceTimer?.cancel();
+    final File? prevBehavior = _behaviorFile;
+    if (prevBehavior != null) {
+      await _writeJsonAtomically(prevBehavior, behaviorTracker.toMap());
+    }
+
+    final PlaylistService? ps = _playlistService;
+    if (shouldMigrateGuest) {
+      guestLiked = List<SongModel>.from(_likedSongs);
+      guestHistory = List<SongModel>.from(_history);
+      guestPlaylists = List<PlaylistModel>.from(
+        ps?.playlists ?? const <PlaylistModel>[],
+      );
+      _likedSongs.clear();
+      _history.clear();
+      _recentSearches.clear();
+      await _persistLikedSongs();
+      await _persistHistory();
+      await _persistRecentSearches();
+      await ps?.clearAllPlaylists();
+    }
+
+    _activeAccountKey = accountKey;
+    final docDir = await getApplicationDocumentsDirectory();
+    final accountDir = await _ensureAccountDir(docDir, _activeAccountKey);
+    _assignAccountFiles(accountDir);
+
+    _likedSongs.clear();
+    _history.clear();
+    _recentSearches.clear();
+    behaviorTracker.reset();
+
+    await Future.wait<void>(<Future<void>>[
+      _loadLikedSongs(),
+      _loadHistory(),
+      _loadRecentSearches(),
+      _loadBehavior(),
+      if (ps != null) ps.switchAccount(accountKey),
+    ]);
+
+    if (shouldMigrateGuest) {
+      if (guestLiked.isNotEmpty) {
+        await mergeCloudLikedSongs(guestLiked);
+      }
+      if (guestHistory.isNotEmpty) {
+        await mergeCloudHistory(guestHistory);
+      }
+      if (ps != null && guestPlaylists.isNotEmpty) {
+        for (final PlaylistModel pl in guestPlaylists) {
+          await ps.upsertCloudPlaylist(pl);
+        }
+      }
+    }
+
+    notifyListeners();
   }
 
   /// Clears all user-scoped local library data (liked songs, history,

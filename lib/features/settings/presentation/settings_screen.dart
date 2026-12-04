@@ -6,7 +6,6 @@ import '../../../core/audio/audio_quality.dart';
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/auth/google_account_sheet.dart';
 import '../../../core/auth/google_auth_service.dart';
-import '../../../core/offline/download_notification_service.dart';
 import '../../../core/theme/app_font.dart';
 import '../../../core/update/app_update_screen.dart';
 import '../../../core/update/app_update_service.dart';
@@ -14,6 +13,7 @@ import '../../../core/widgets/m3e_widgets.dart';
 import '../../player/presentation/equalizer_sheet.dart';
 import '../../player/presentation/sleep_timer_sheet.dart';
 import '../../stats/presentation/stats_screen.dart';
+import 'about_screen.dart';
 
 /// Item descriptor for a settings action row.
 class _SettingsItem {
@@ -343,20 +343,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             theme: theme,
             items: <_SettingsItem>[
               _SettingsItem(
-                icon: Icons.all_inclusive_rounded,
-                title: 'Continuous Autoplay',
-                subtitle: 'Play similar tracks when queue ends',
-                trailing: Switch(
-                  value: controller.isAutoplayEnabled,
-                  activeThumbColor: colorScheme.onPrimaryContainer,
-                  activeTrackColor: colorScheme.primaryContainer,
-                  onChanged: (bool value) {
-                    M3EHaptics.trigger(M3EHapticFeedback.light);
-                    controller.setAutoplayEnabled(value);
-                  },
-                ),
-              ),
-              _SettingsItem(
                 icon: Icons.graphic_eq_rounded,
                 title: 'Audio Quality',
                 subtitle: controller.audioQuality.label,
@@ -519,6 +505,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.music_note_rounded,
                 title: 'Google Music',
                 subtitle: 'Designed & Crafted by Mani Kant Sharma',
+                onTap: () => AboutScreen.show(context),
               ),
               _SettingsItem(
                 icon: Icons.system_update_rounded,
@@ -527,14 +514,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ? 'Current: v${AppUpdateService.currentAppVersion} • Beta Channel'
                     : 'Current version: v${AppUpdateService.currentAppVersion}',
                 onTap: () => AppUpdateScreen.show(context),
-              ),
-              _SettingsItem(
-                icon: Icons.code_rounded,
-                title: 'Developer',
-                subtitle: 'Mani Kant Sharma',
-                onTap: () => DownloadNotificationService.openUrl(
-                  'https://github.com/Manikants98',
-                ),
               ),
             ],
           ),
