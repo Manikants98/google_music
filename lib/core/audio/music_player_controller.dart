@@ -2738,6 +2738,17 @@ class MusicPlayerController extends ChangeNotifier {
     final accountDir = await _ensureAccountDir(docDir, _activeAccountKey);
     _assignAccountFiles(accountDir);
 
+    if (!shouldMigrateGuest) {
+      await stop();
+      _currentSong = null;
+      _lastSavedSong = null;
+      _queue.clear();
+      _currentIndex = -1;
+      _duration = Duration.zero;
+      _bufferedPosition = Duration.zero;
+      bufferedPositionNotifier.value = Duration.zero;
+    }
+
     _likedSongs.clear();
     _history.clear();
     _recentSearches.clear();

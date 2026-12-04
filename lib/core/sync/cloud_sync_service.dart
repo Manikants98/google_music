@@ -89,7 +89,8 @@ class CloudSyncService extends ChangeNotifier {
         GoogleAuthService.instance.currentUser?.firebaseUid;
     if (_isSyncing ||
         authUid == null ||
-        (profileUid != null && profileUid != authUid)) {
+        profileUid == null ||
+        profileUid != authUid) {
       return;
     }
     _debounceTimer?.cancel();
@@ -139,7 +140,8 @@ class CloudSyncService extends ChangeNotifier {
         GoogleAuthService.instance.currentUser?.firebaseUid;
     if (uid == null ||
         _isSyncing ||
-        (profileUid != null && profileUid != uid)) {
+        profileUid == null ||
+        profileUid != uid) {
       return false;
     }
 

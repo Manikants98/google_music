@@ -171,14 +171,15 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
               : () async {
                   setState(() => _switchingAccountId = saved.id);
                   try {
-                    await Future.wait(<Future<void>>[
-                      CloudSyncService.instance.handleAccountSwitch(
-                        controller,
-                        GoogleAuthService.storageKeyForProfile(saved),
-                      ),
-                      Future<void>.delayed(const Duration(milliseconds: 550)),
-                    ]);
+                    CloudSyncService.instance.cancelPendingBackup();
+                    await Future<void>.delayed(
+                      const Duration(milliseconds: 450),
+                    );
                     await auth.switchToSavedAccount(saved);
+                    await CloudSyncService.instance.handleAccountSwitch(
+                      controller,
+                      GoogleAuthService.storageKeyForProfile(saved),
+                    );
                     if (mounted) {
                       _resetAppToRoot(saved.id);
                     }
