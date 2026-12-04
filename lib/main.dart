@@ -258,8 +258,8 @@ class GoogleMusicApp extends StatelessWidget {
               );
 
               final Color dynamicLightCardLow = Color.alphaBlend(
-                themeProps.accent.withValues(alpha: 0.03),
-                const Color(0xFFF4F5F9),
+                themeProps.accent.withValues(alpha: 0.06),
+                const Color(0xFFF3F4F8),
               );
 
               final Color dynamicLightCardMid = Color.alphaBlend(

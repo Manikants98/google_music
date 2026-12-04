@@ -601,6 +601,22 @@ class CloudSyncService extends ChangeNotifier {
         }
       }),
     );
+
+    _realtimeSubs.add(
+      libraryCol.doc('settings').snapshots().listen((
+        DocumentSnapshot<Map<String, dynamic>> snap,
+      ) {
+        if (_isSyncing ||
+            snap.metadata.hasPendingWrites ||
+            GoogleAuthService.instance.firebaseUid != uid) {
+          return;
+        }
+        final Map<String, dynamic>? data = snap.data();
+        if (data != null && data.isNotEmpty) {
+          unawaited(controller.applyCloudSettings(data));
+        }
+      }),
+    );
   }
 
   void _stopRealtimeSync() {
