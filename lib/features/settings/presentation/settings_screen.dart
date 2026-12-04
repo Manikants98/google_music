@@ -561,6 +561,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required ThemeData theme,
   }) {
     final isDesktop = MediaQuery.sizeOf(context).width > 850;
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color cardBg = Color.alphaBlend(
+      controller.dynamicAccentColor.withValues(alpha: isDark ? 0.05 : 0.03),
+      colorScheme.surfaceContainerLow,
+    ).withValues(alpha: 1.0);
 
     return SliverToBoxAdapter(
       child: Column(
@@ -587,7 +592,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
             child: M3EList(
-              color: colorScheme.surfaceContainerLow,
+              color: cardBg,
               outerRadius: 16,
               innerRadius: 4,
               gap: 2,

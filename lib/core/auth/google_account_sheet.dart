@@ -204,7 +204,10 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                     auth.activeStorageKey,
                     mergeGuestData: user == null,
                   );
-                  await CloudSyncService.instance.syncNow(controller);
+                  await CloudSyncService.instance.syncNow(
+                    controller,
+                    preferCloud: true,
+                  );
                   if (mounted) {
                     _resetAppToRoot(auth.currentUser?.id ?? 'signed_in');
                   }
@@ -433,6 +436,7 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                                     );
                                     await CloudSyncService.instance.syncNow(
                                       controller,
+                                      preferCloud: true,
                                     );
                                     if (mounted) {
                                       _resetAppToRoot(

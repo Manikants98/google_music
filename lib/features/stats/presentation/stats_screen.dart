@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/network/artist_service.dart';
-import '../../../core/sync/cloud_sync_service.dart';
 import '../../../core/widgets/m3e_widgets.dart';
 
 /// Screen presenting user's personal listening statistics, analytics, and music insights.
@@ -60,16 +59,9 @@ class StatsScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: M3ERefreshIndicator(
-        onRefresh: () async {
-          await CloudSyncService.instance.syncNow(controller);
-        },
-        color: colorScheme.primary,
-        backgroundColor: colorScheme.surfaceContainerHigh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
-          children: <Widget>[
+      body: ListView(
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 8),
+        children: <Widget>[
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -543,7 +535,6 @@ class StatsScreen extends StatelessWidget {
           ],
           const SizedBox(height: 100),
         ],
-        ),
       ),
     );
   }

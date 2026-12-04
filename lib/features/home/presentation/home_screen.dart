@@ -631,13 +631,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: M3ERefreshIndicator(
-        onRefresh: _onRefresh,
-        color: colorScheme.primary,
-        backgroundColor: colorScheme.surfaceContainerHigh,
-        child: CustomScrollView(
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
+      body: CustomScrollView(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: <Widget>[
           SliverAppBar(
             floating: true,
@@ -940,7 +936,6 @@ class _HomeScreenState extends State<HomeScreen> {
             const SliverToBoxAdapter(child: SizedBox(height: 150)),
           ],
         ],
-        ),
       ),
     );
   }

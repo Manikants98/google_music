@@ -778,6 +778,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// Clears playback history and persists empty state.
   void clearHistory() {
     _history.clear();
+    onHistoryCleared?.call();
     unawaited(_persistHistory());
     notifyListeners();
   }
@@ -1789,6 +1790,7 @@ class MusicPlayerController extends ChangeNotifier {
       _likedSongs.insert(0, song);
     }
     behaviorTracker.recordExplicitAction(song, isLike: song.isLiked);
+    onLikedSongsChanged?.call();
     unawaited(_persistLikedSongs());
     notifyListeners();
   }
@@ -2711,6 +2713,46 @@ class MusicPlayerController extends ChangeNotifier {
         '[MusicPlayerController] Atomic write error for ${targetFile.path}: $e',
       );
     }
+  }
+
+  /// Optional callback invoked when the user explicitly toggles a like locally.
+  VoidCallback? onLikedSongsChanged;
+
+  /// Optional callback invoked when the user explicitly clears playback history.
+  VoidCallback? onHistoryCleared;
+
+  /// Replaces the local liked songs list with [cloudSongs] (used when another
+  /// device pushed newer changes including unlikes).
+  Future<void> replaceLikedSongsFromCloud(List<SongModel> cloudSongs) async {
+    _likedSongs
+      ..clear()
+      ..addAll(
+        cloudSongs.map((SongModel s) {
+          s.isLiked = true;
+          return s;
+        }),
+      );
+    final Set<String> likedIds = _likedSongs.map((SongModel s) => s.id).toSet();
+    for (final SongModel s in _history) {
+      s.isLiked = likedIds.contains(s.id);
+    }
+    for (final SongModel s in _queue) {
+      s.isLiked = likedIds.contains(s.id);
+    }
+    if (_currentSong != null) {
+      _currentSong!.isLiked = likedIds.contains(_currentSong!.id);
+    }
+    await _persistLikedSongs();
+    notifyListeners();
+  }
+
+  /// Replaces local playback history with [cloudSongs], capped at 150 items.
+  Future<void> replaceHistoryFromCloud(List<SongModel> cloudSongs) async {
+    _history
+      ..clear()
+      ..addAll(cloudSongs.take(150));
+    await _persistHistory();
+    notifyListeners();
   }
 
   /// Merges [cloudSongs] into the local liked songs list without duplicating
