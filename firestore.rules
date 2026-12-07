@@ -16,6 +16,11 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    match /admin_alerts/{alertId} {
+      allow create: if request.auth != null && request.auth.uid == alertId;
+      allow read, write: if isAdmin();
+    }
+
     match /users/{document=**} {
       allow read, write: if isAdmin();
     }

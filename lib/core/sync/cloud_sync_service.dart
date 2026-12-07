@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../../models/playlist_model.dart';
@@ -387,6 +388,13 @@ class CloudSyncService extends ChangeNotifier {
     }, SetOptions(merge: true));
   }
 
+  static const String _adminWebhookUrl = String.fromEnvironment(
+    'ADMIN_WEBHOOK_URL',
+  );
+  static const String _adminWebhookSecret = String.fromEnvironment(
+    'ADMIN_WEBHOOK_SECRET',
+  );
+
   Future<void> _syncUserAndDeviceInfo(
     DocumentReference<Map<String, dynamic>> userDoc,
     String uid,
@@ -394,6 +402,18 @@ class CloudSyncService extends ChangeNotifier {
     final GoogleUserProfile? profile = GoogleAuthService.instance.currentUser;
     final ({String deviceKey, Map<String, dynamic> data}) device =
         await _collectDeviceInfo();
+    final DocumentSnapshot<Map<String, dynamic>> existingSnap = await userDoc
+        .get();
+    final bool isNewUser =
+        !existingSnap.exists ||
+        existingSnap.data()?['firstRegisteredAt'] == null;
+
+    final String resolvedDeviceName =
+        (device.data['deviceName'] ??
+                device.data['model'] ??
+                device.data['computerName'] ??
+                'Android Device')
+            .toString();
 
     await userDoc.set(<String, dynamic>{
       'uid': uid,
@@ -408,6 +428,7 @@ class CloudSyncService extends ChangeNotifier {
       'deviceModel': device.data['model'] ?? device.data['computerName'] ?? '',
       'deviceName': device.data['deviceName'] ?? '',
       'osVersion': device.data['osVersion'] ?? Platform.operatingSystemVersion,
+      if (isNewUser) 'firstRegisteredAt': FieldValue.serverTimestamp(),
       'lastActiveAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
@@ -419,6 +440,71 @@ class CloudSyncService extends ChangeNotifier {
           ...device.data,
           'lastSeenAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
+
+    if (isNewUser) {
+      unawaited(
+        _dispatchAdminRegistrationAlert(
+          uid: uid,
+          displayName: profile?.displayName ?? '',
+          email: profile?.email ?? '',
+          deviceName: resolvedDeviceName,
+        ),
+      );
+    }
+  }
+
+  Future<void> _dispatchAdminRegistrationAlert({
+    required String uid,
+    required String displayName,
+    required String email,
+    required String deviceName,
+  }) async {
+    final String cleanName = displayName.trim().isNotEmpty
+        ? displayName.trim()
+        : (email.isNotEmpty ? email : 'New User');
+    const String title = 'New User Registered • Google Music';
+    final String body =
+        '$cleanName (${email.isNotEmpty ? email : uid}) joined from $deviceName • v${AppUpdateService.currentAppVersion}';
+
+    try {
+      await _firestore.collection('admin_alerts').doc(uid).set(<String, dynamic>{
+        'type': 'new_user_registration',
+        'uid': uid,
+        'displayName': cleanName,
+        'email': email,
+        'deviceName': deviceName,
+        'appVersion': AppUpdateService.currentAppVersion,
+        'title': title,
+        'body': body,
+        'read': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('[CloudSyncService] Admin alert write error: $e');
+    }
+
+    if (_adminWebhookUrl.isEmpty) return;
+    try {
+      await http
+          .post(
+            Uri.parse(_adminWebhookUrl),
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              if (_adminWebhookSecret.isNotEmpty)
+                'x-webhook-secret': _adminWebhookSecret,
+            },
+            body: jsonEncode(<String, dynamic>{
+              'uid': uid,
+              'displayName': cleanName,
+              'email': email,
+              'deviceName': deviceName,
+              'appVersion': AppUpdateService.currentAppVersion,
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+    } catch (e) {
+      debugPrint('[CloudSyncService] Admin webhook error: $e');
+    }
   }
 
   Future<({String deviceKey, Map<String, dynamic> data})>
