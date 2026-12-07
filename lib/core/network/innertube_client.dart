@@ -9,20 +9,29 @@ import '../../models/song_model.dart';
 /// Lightweight InnerTube client for fast search, discovery, and infinite scroll pagination without API keys.
 class InnerTubeClient {
   /// Official YouTube Music search endpoint for rich official studio songs.
-  static const String _ytMusicSearchEndpoint =
-      'https://music.youtube.com/youtubei/v1/search';
+  static const String _ytMusicSearchEndpoint = kIsWeb
+      ? '/api/yt_proxy?endpoint=search'
+      : 'https://music.youtube.com/youtubei/v1/search';
 
   /// Official YouTube Music next endpoint for radio, queue, and watch next recommendations.
-  static const String _ytMusicNextEndpoint =
-      'https://music.youtube.com/youtubei/v1/next';
+  static const String _ytMusicNextEndpoint = kIsWeb
+      ? '/api/yt_proxy?endpoint=next'
+      : 'https://music.youtube.com/youtubei/v1/next';
+
+  /// Official YouTube Music browse endpoint for playlist and album inspection.
+  static const String _ytMusicBrowseEndpoint = kIsWeb
+      ? '/api/yt_proxy?endpoint=browse'
+      : 'https://music.youtube.com/youtubei/v1/browse';
 
   /// Desktop client headers for YouTube Music.
-  static const Map<String, String> _ytMusicHeaders = <String, String>{
-    'Content-Type': 'application/json',
-    'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-    'Referer': 'https://music.youtube.com/',
-  };
+  static const Map<String, String> _ytMusicHeaders = kIsWeb
+      ? <String, String>{'Content-Type': 'application/json'}
+      : <String, String>{
+          'Content-Type': 'application/json',
+          'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+          'Referer': 'https://music.youtube.com/',
+        };
 
   /// Songs filter param in YouTube Music to return strictly music tracks (no vlogs/podcasts).
   static const String _songsFilterParam =
@@ -366,7 +375,7 @@ class InnerTubeClient {
 
       final response = await http
           .post(
-            Uri.parse('https://music.youtube.com/youtubei/v1/browse'),
+            Uri.parse(_ytMusicBrowseEndpoint),
             headers: _ytMusicHeaders,
             body: json.encode(payload),
           )

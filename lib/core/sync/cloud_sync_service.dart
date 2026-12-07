@@ -428,7 +428,9 @@ class CloudSyncService extends ChangeNotifier {
       'deviceBrand': device.data['brand'] ?? device.data['manufacturer'] ?? '',
       'deviceModel': device.data['model'] ?? device.data['computerName'] ?? '',
       'deviceName': device.data['deviceName'] ?? '',
-      'osVersion': device.data['osVersion'] ?? Platform.operatingSystemVersion,
+      'osVersion':
+          device.data['osVersion'] ??
+          (kIsWeb ? 'Web' : Platform.operatingSystemVersion),
       if (isNewUser) 'firstRegisteredAt': FieldValue.serverTimestamp(),
       'lastActiveAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -511,6 +513,31 @@ class CloudSyncService extends ChangeNotifier {
   Future<({String deviceKey, Map<String, dynamic> data})>
   _collectDeviceInfo() async {
     final DeviceInfoPlugin plugin = DeviceInfoPlugin();
+    if (kIsWeb) {
+      String browserLabel = 'Web Browser';
+      String platformName = 'web';
+      try {
+        final WebBrowserInfo webInfo = await plugin.webBrowserInfo;
+        browserLabel = webInfo.browserName.name;
+        platformName = webInfo.platform ?? 'web';
+      } catch (e) {
+        debugPrint('[CloudSyncService] Web device info error: $e');
+      }
+      final Map<String, dynamic> webData = <String, dynamic>{
+        'platform': 'web',
+        'deviceName': browserLabel,
+        'brand': 'Web',
+        'model': browserLabel,
+        'osVersion': platformName,
+        'timeZone': DateTime.now().timeZoneName,
+        'appVersion': AppUpdateService.currentAppVersion,
+      };
+      final String sanitizedWebKey = 'web_$browserLabel'
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9_-]+'), '_');
+      return (deviceKey: sanitizedWebKey, data: webData);
+    }
+
     final Map<String, dynamic> data = <String, dynamic>{
       'platform': Platform.operatingSystem,
       'locale': Platform.localeName,
@@ -590,6 +617,7 @@ class CloudSyncService extends ChangeNotifier {
   }
 
   Future<String?> _readOwnerUid() async {
+    if (kIsWeb) return null;
     try {
       final File file = await _resolveMetaFile();
       if (!await file.exists()) return null;
@@ -602,6 +630,7 @@ class CloudSyncService extends ChangeNotifier {
   }
 
   Future<void> _writeOwnerUid(String uid) async {
+    if (kIsWeb) return;
     try {
       final File file = await _resolveMetaFile();
       await file.writeAsString(

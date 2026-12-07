@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -429,49 +430,50 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                 haptic: M3EHapticFeedback.light,
                               ),
                             ),
-                            M3EButtonGroupAction(
-                              icon: isDownloading
-                                  ? SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: accent,
+                            if (!kIsWeb)
+                              M3EButtonGroupAction(
+                                icon: isDownloading
+                                    ? SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: accent,
+                                        ),
+                                      )
+                                    : Icon(
+                                        isFullyDownloaded
+                                            ? Icons.download_done_rounded
+                                            : Icons.download_rounded,
+                                        size: 18,
+                                        color: isFullyDownloaded ? accent : null,
                                       ),
-                                    )
-                                  : Icon(
-                                      isFullyDownloaded
-                                          ? Icons.download_done_rounded
-                                          : Icons.download_rounded,
-                                      size: 18,
-                                      color: isFullyDownloaded ? accent : null,
-                                    ),
-                              label: Text(
-                                isFullyDownloaded
-                                    ? 'Saved'
-                                    : (isDownloading
-                                          ? '$downloadedCount/${songs.length}'
-                                          : (downloadedCount > 0
-                                                ? '$remaining left'
-                                                : 'Download')),
-                                style: TextStyle(
-                                  color: isFullyDownloaded ? accent : null,
+                                label: Text(
+                                  isFullyDownloaded
+                                      ? 'Saved'
+                                      : (isDownloading
+                                            ? '$downloadedCount/${songs.length}'
+                                            : (downloadedCount > 0
+                                                  ? '$remaining left'
+                                                  : 'Download')),
+                                  style: TextStyle(
+                                    color: isFullyDownloaded ? accent : null,
+                                  ),
+                                ),
+                                decoration: M3EButtonDecoration(
+                                  haptic: M3EHapticFeedback.light,
+                                  backgroundColor: WidgetStateProperty.all(
+                                    isFullyDownloaded
+                                        ? accent.withValues(alpha: 0.16)
+                                        : null,
+                                  ),
+                                  foregroundColor: WidgetStateProperty.all(
+                                    isFullyDownloaded
+                                        ? accent
+                                        : colorScheme.onSurface,
+                                  ),
                                 ),
                               ),
-                              decoration: M3EButtonDecoration(
-                                haptic: M3EHapticFeedback.light,
-                                backgroundColor: WidgetStateProperty.all(
-                                  isFullyDownloaded
-                                      ? accent.withValues(alpha: 0.16)
-                                      : null,
-                                ),
-                                foregroundColor: WidgetStateProperty.all(
-                                  isFullyDownloaded
-                                      ? accent
-                                      : colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
                           ],
                         );
                       },

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -254,7 +255,7 @@ class _MiniPlayerPillState extends State<MiniPlayerPill>
                                             .instance
                                             .currentRouteNotifier,
                                         builder: (context, route, _) {
-                                          final isExternal =
+                                          final isExternal = !kIsWeb &&
                                               route.type !=
                                               AudioRouteType.speaker;
                                           return Row(

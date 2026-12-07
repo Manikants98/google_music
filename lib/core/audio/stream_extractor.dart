@@ -1,9 +1,56 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'audio_quality.dart';
+
+class _WebYoutubeProxyClient extends http.BaseClient {
+  final http.Client _inner = http.Client();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final String host = request.url.host.toLowerCase();
+    final bool isYoutube =
+        host == 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtu.be';
+    if (!isYoutube) {
+      return _inner.send(request);
+    }
+
+    String? bodyText;
+    if (request is http.Request) {
+      bodyText = request.body;
+    } else {
+      final List<int> bytes = await request.finalize().toBytes();
+      if (bytes.isNotEmpty) {
+        bodyText = utf8.decode(bytes, allowMalformed: true);
+      }
+    }
+
+    final http.Request proxyReq = http.Request(
+      'POST',
+      Uri.parse('/api/web_fetch'),
+    );
+    proxyReq.headers['Content-Type'] = 'application/json';
+    proxyReq.body = jsonEncode(<String, dynamic>{
+      'url': request.url.toString(),
+      'method': request.method,
+      'headers': request.headers,
+      'body': bodyText,
+    });
+    return _inner.send(proxyReq);
+  }
+
+  @override
+  void close() {
+    _inner.close();
+  }
+}
 
 /// Cache entry holding stream URL candidates and extraction timestamp.
 class StreamCacheEntry {
@@ -35,7 +82,9 @@ class AudioStreamExtractor {
   );
 
   /// YoutubeExplode instance for parsing media manifests.
-  final YoutubeExplode _client = YoutubeExplode();
+  final YoutubeExplode _client = kIsWeb
+      ? YoutubeExplode(httpClient: YoutubeHttpClient(_WebYoutubeProxyClient()))
+      : YoutubeExplode();
 
   /// Active audio quality preference.
   AudioQuality _audioQuality = AudioQuality.high;
@@ -132,7 +181,7 @@ class AudioStreamExtractor {
 
   /// Refreshes native network condition on Android (throttled to every 15s).
   Future<void> _refreshNetworkCondition() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     if (DateTime.now().difference(_lastNetworkCheck).inSeconds < 15) return;
     _lastNetworkCheck = DateTime.now();
     try {
@@ -203,9 +252,7 @@ class AudioStreamExtractor {
       final manifest = await _client.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: <YoutubeApiClient>[
-              YoutubeApiClient.android,
-            ],
+            ytClients: <YoutubeApiClient>[YoutubeApiClient.android],
           )
           .timeout(const Duration(seconds: 10));
       _lastExtractionMs = sw.elapsedMilliseconds;
@@ -303,6 +350,14 @@ class AudioStreamExtractor {
       }
     }
 
+    if (kIsWeb) {
+      return results
+          .map(
+            (String u) =>
+                '/api/audio_stream?url=${Uri.encodeQueryComponent(u)}',
+          )
+          .toList();
+    }
     return results;
   }
 

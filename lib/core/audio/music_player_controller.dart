@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart' as ja;
 import 'package:palette_generator/palette_generator.dart';
@@ -27,6 +28,7 @@ import 'audio_quality.dart';
 import 'audio_route_service.dart';
 import 'music_audio_handler.dart';
 import 'stream_extractor.dart';
+import 'web_yt_player.dart';
 
 /// Central controller managing playback state, queue orchestration, and dynamic art theming.
 class MusicPlayerController extends ChangeNotifier {
@@ -346,6 +348,37 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Internal initialization worker executed once per controller lifecycle.
   Future<void> _initializeInternal() async {
+    if (kIsWeb) {
+      WebYtPlayer.instance.configure(
+        onProgress: (Duration pos, Duration dur) {
+          _position = pos;
+          positionNotifier.value = pos;
+          if (dur > Duration.zero) {
+            _duration = dur;
+          }
+        },
+        onState: (bool isPlaying, bool isBuffering) {
+          if (isPlaying) {
+            _status = PlayerStatus.playing;
+          } else if (isBuffering) {
+            _status = PlayerStatus.loading;
+          } else if (_status == PlayerStatus.playing ||
+              _status == PlayerStatus.loading) {
+            _status = PlayerStatus.paused;
+          }
+          notifyListeners();
+        },
+        onEnded: _onTrackCompleted,
+        onError: (int errorCode) {
+          _status = PlayerStatus.error;
+          _errorMessage = 'Web player error ($errorCode).';
+          notifyListeners();
+        },
+      );
+      _isUserDataLoaded = true;
+      notifyListeners();
+      return;
+    }
     try {
       final docDir = await getApplicationDocumentsDirectory();
       _activeAccountKey = GoogleAuthService.instance.activeStorageKey;
@@ -695,7 +728,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Reads device equalizer band bounds/frequencies once Android pipelines activate.
   Future<void> _initEqualizerParameters() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     await _syncEqualizerEffects();
     for (final eq in <ja.AndroidEqualizer>[_equalizerA, _equalizerB]) {
       unawaited(
@@ -724,7 +757,7 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Applies active gains, enabled flags, and loudness boost to both players.
   Future<void> _syncEqualizerEffects() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     for (final eq in <ja.AndroidEqualizer>[_equalizerA, _equalizerB]) {
       try {
         await eq.setEnabled(_isEqualizerEnabled);
@@ -1228,6 +1261,15 @@ class MusicPlayerController extends ChangeNotifier {
     _syncAudioNotification();
     _extractDynamicColors(song.thumbnailUrl);
 
+    if (kIsWeb) {
+      WebYtPlayer.instance.loadAndPlay(song.id, startAt: initialPosition);
+      _retriedSongId = null;
+      _status = PlayerStatus.loading;
+      notifyListeners();
+      unawaited(ensureAutoplayQueue());
+      return;
+    }
+
     try {
       await _cancelCrossfade(stopFadingOut: true);
       await _player.stop();
@@ -1645,7 +1687,7 @@ class MusicPlayerController extends ChangeNotifier {
     if (_status == PlayerStatus.playing) {
       await pause();
     } else if (_status == PlayerStatus.paused) {
-      if (_player.audioSource == null && _currentSong != null) {
+      if (!kIsWeb && _player.audioSource == null && _currentSong != null) {
         await playSong(
           _currentSong!,
           initialPosition: _position > Duration.zero ? _position : null,
@@ -1660,6 +1702,12 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Resumes playback.
   Future<void> resume() async {
+    if (kIsWeb) {
+      WebYtPlayer.instance.play();
+      _status = PlayerStatus.playing;
+      notifyListeners();
+      return;
+    }
     if (_player.audioSource == null && _currentSong != null) {
       await playSong(
         _currentSong!,
@@ -1676,6 +1724,12 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Pauses playback.
   Future<void> pause() async {
+    if (kIsWeb) {
+      WebYtPlayer.instance.pause();
+      _status = PlayerStatus.paused;
+      notifyListeners();
+      return;
+    }
     await _cancelCrossfade(stopFadingOut: true, clearPreload: false);
     await _player.pause();
     _status = PlayerStatus.paused;
@@ -1686,6 +1740,14 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Stops playback completely, resets position, and updates notification.
   Future<void> stop() async {
+    if (kIsWeb) {
+      WebYtPlayer.instance.stop();
+      _status = PlayerStatus.idle;
+      _position = Duration.zero;
+      positionNotifier.value = Duration.zero;
+      notifyListeners();
+      return;
+    }
     await _cancelCrossfade(stopFadingOut: true, clearPreload: true);
     await _player.stop();
     _status = PlayerStatus.idle;
@@ -1741,6 +1803,13 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Seeks to a specific playback position.
   Future<void> seek(Duration target) async {
+    if (kIsWeb) {
+      _position = target;
+      positionNotifier.value = target;
+      notifyListeners();
+      WebYtPlayer.instance.seekTo(target);
+      return;
+    }
     await _cancelCrossfade(stopFadingOut: true, clearPreload: false);
     _position = target;
     positionNotifier.value = target;

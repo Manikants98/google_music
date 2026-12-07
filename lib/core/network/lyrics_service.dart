@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../models/song_model.dart';
@@ -59,10 +60,22 @@ class LyricsService {
   static const String _lrclibSearchUrl = 'https://lrclib.net/api/search';
 
   /// YouTube Music InnerTube Next endpoint for resolving lyrics browseId.
-  static const String _ytmNextUrl = 'https://music.youtube.com/youtubei/v1/next';
+  static const String _ytmNextUrl = kIsWeb
+      ? '/api/yt_proxy?endpoint=next'
+      : 'https://music.youtube.com/youtubei/v1/next';
 
   /// YouTube Music InnerTube Browse endpoint for fetching official lyrics.
-  static const String _ytmBrowseUrl = 'https://music.youtube.com/youtubei/v1/browse';
+  static const String _ytmBrowseUrl = kIsWeb
+      ? '/api/yt_proxy?endpoint=browse'
+      : 'https://music.youtube.com/youtubei/v1/browse';
+
+  static const Map<String, String> _ytmHeaders = kIsWeb
+      ? <String, String>{'Content-Type': 'application/json'}
+      : <String, String>{
+          'Content-Type': 'application/json',
+          'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+        };
 
   /// In-memory cache keyed by song ID to prevent duplicate network calls.
   final Map<String, LyricsData?> _cache = <String, LyricsData?>{};
@@ -209,10 +222,7 @@ class LyricsService {
       /// Step 1: Resolve lyrics browseId from watch next results.
       final nextResponse = await http.post(
         Uri.parse(_ytmNextUrl),
-        headers: const <String, String>{
-          'Content-Type': 'application/json',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-        },
+        headers: _ytmHeaders,
         body: json.encode(<String, dynamic>{
           'context': clientContext,
           'videoId': videoId,
@@ -242,10 +252,7 @@ class LyricsService {
       /// Step 2: Fetch official lyrics text from browse endpoint.
       final browseResponse = await http.post(
         Uri.parse(_ytmBrowseUrl),
-        headers: const <String, String>{
-          'Content-Type': 'application/json',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-        },
+        headers: _ytmHeaders,
         body: json.encode(<String, dynamic>{
           'context': clientContext,
           'browseId': lyricsBrowseId,
