@@ -390,6 +390,7 @@ class CloudSyncService extends ChangeNotifier {
 
   static const String _adminWebhookUrl = String.fromEnvironment(
     'ADMIN_WEBHOOK_URL',
+    defaultValue: 'https://googlemusic.vercel.app/api/notify_admin',
   );
   static const String _adminWebhookSecret = String.fromEnvironment(
     'ADMIN_WEBHOOK_SECRET',

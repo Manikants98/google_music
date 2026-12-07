@@ -124,7 +124,10 @@ class GoogleAuthService extends ChangeNotifier {
         notifyListeners();
       }
 
-      await GoogleSignIn.instance.initialize(serverClientId: _serverClientId);
+      await GoogleSignIn.instance.initialize(
+        clientId: kIsWeb ? _serverClientId : null,
+        serverClientId: kIsWeb ? null : _serverClientId,
+      );
       if (_currentUser != null && FirebaseAuth.instance.currentUser == null) {
         try {
           final GoogleSignInAccount? silentAccount = await GoogleSignIn.instance

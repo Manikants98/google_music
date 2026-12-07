@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
@@ -92,7 +93,19 @@ Future<void> main() async {
   );
 
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: kIsWeb
+          ? const FirebaseOptions(
+              apiKey: 'AIzaSyD7e2HEYbU3GmbVc8yqQdyUjUa83D5-aHk',
+              appId: '1:143651174318:web:3aabb75aae7876a939fa3f',
+              messagingSenderId: '143651174318',
+              projectId: 'mkx-music-app-2026',
+              authDomain: 'mkx-music-app-2026.firebaseapp.com',
+              storageBucket: 'mkx-music-app-2026.firebasestorage.app',
+              measurementId: 'G-62FZZPJHLZ',
+            )
+          : null,
+    );
   } catch (e) {
     debugPrint('[main] Firebase initialization error: $e');
   }

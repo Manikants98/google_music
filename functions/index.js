@@ -12,7 +12,7 @@ exports.notifyAdminOnNewUser = onDocumentCreated(
 
     const data = snap.data() || {};
     const uid = String(data.uid || event.params.alertId || "");
-    const title = String(data.title || "New User Registered • Google Music");
+    const title = String(data.title || "New User Registered");
     const body = String(
       data.body || "A new user has signed in to Google Music.",
     );
