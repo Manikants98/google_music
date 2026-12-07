@@ -153,20 +153,6 @@ class GoogleAuthService extends ChangeNotifier {
       }
 
       await GoogleSignIn.instance.initialize(serverClientId: _serverClientId);
-      if (_currentUser != null && FirebaseAuth.instance.currentUser == null) {
-        try {
-          final GoogleSignInAccount? silentAccount = await GoogleSignIn.instance
-              .attemptLightweightAuthentication();
-          final String? idToken = silentAccount?.authentication.idToken;
-          if (idToken != null && idToken.isNotEmpty) {
-            await FirebaseAuth.instance.signInWithCredential(
-              GoogleAuthProvider.credential(idToken: idToken),
-            );
-          }
-        } catch (e) {
-          debugPrint('[GoogleAuthService] Silent Firebase sign-in error: $e');
-        }
-      }
       _authSub = GoogleSignIn.instance.authenticationEvents.listen(
         (GoogleSignInAuthenticationEvent event) {
           if (event is GoogleSignInAuthenticationEventSignOut) {

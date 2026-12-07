@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -7,6 +9,7 @@ import '../../../core/audio/audio_quality.dart';
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/auth/google_account_sheet.dart';
 import '../../../core/auth/google_auth_service.dart';
+import '../../../core/sync/cloud_sync_service.dart';
 import '../../../core/theme/app_font.dart';
 import '../../../core/update/app_update_screen.dart';
 import '../../../core/update/app_update_service.dart';
@@ -209,6 +212,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           : () async {
                               M3EHaptics.trigger(M3EHapticFeedback.light);
                               final success = await auth.signIn();
+                              if (success) {
+                                unawaited(
+                                  CloudSyncService.instance.syncNow(
+                                    controller,
+                                    preferCloud: true,
+                                  ),
+                                );
+                              }
                               if (!context.mounted) return;
                               if (success) {
                                 _showDynamicSnackBar(
