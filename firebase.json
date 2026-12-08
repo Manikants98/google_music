@@ -1,5 +1,1 @@
-{
-  "firestore": {
-    "rules": "firestore.rules"
-  }
-}
+{"firestore":{"rules":"firestore.rules"},"flutter":{"platforms":{"android":{"default":{"projectId":"mkx-music-app-2026","appId":"1:143651174318:android:50fd02d1057e7e9a39fa3f","fileOutput":"android/app/google-services.json"}},"ios":{"default":{"projectId":"mkx-music-app-2026","appId":"1:143651174318:ios:237539d2ae31502439fa3f","uploadDebugSymbols":false,"fileOutput":"ios/Runner/GoogleService-Info.plist"}},"macos":{"default":{"projectId":"mkx-music-app-2026","appId":"1:143651174318:ios:237539d2ae31502439fa3f","uploadDebugSymbols":false,"fileOutput":"macos/Runner/GoogleService-Info.plist"}},"dart":{"lib/firebase_options.dart":{"projectId":"mkx-music-app-2026","configurations":{"android":"1:143651174318:android:50fd02d1057e7e9a39fa3f","ios":"1:143651174318:ios:237539d2ae31502439fa3f","macos":"1:143651174318:ios:237539d2ae31502439fa3f"}}}}}}

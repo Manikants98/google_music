@@ -92,10 +92,46 @@ import UserNotifications
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         result(true)
 
+      case "isGoogleSignInConfigured":
+        result(Self.isGoogleSignInConfigured())
+
       default:
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// Checks whether iOS Google Sign-In has both a client ID and matching URL scheme configured
+  /// so calling GIDSignIn never throws an uncatchable NSInvalidArgumentException.
+  private static func isGoogleSignInConfigured() -> Bool {
+    var clientId = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String
+    var reversedClientId: String?
+
+    if let plistPath = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
+       let plist = NSDictionary(contentsOfFile: plistPath) as? [String: Any] {
+      if clientId == nil || clientId?.isEmpty == true {
+        clientId = plist["CLIENT_ID"] as? String
+      }
+      reversedClientId = plist["REVERSED_CLIENT_ID"] as? String
+    }
+
+    guard let resolvedClientId = clientId, !resolvedClientId.isEmpty else {
+      return false
+    }
+
+    let expectedScheme = reversedClientId ??
+      resolvedClientId.split(separator: ".").reversed().joined(separator: ".")
+    guard let urlTypes = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] else {
+      return false
+    }
+
+    for entry in urlTypes {
+      if let schemes = entry["CFBundleURLSchemes"] as? [String],
+         schemes.contains(expectedScheme) {
+        return true
+      }
+    }
+    return false
   }
 
   // Allow notification banners to display even when the app is in the foreground

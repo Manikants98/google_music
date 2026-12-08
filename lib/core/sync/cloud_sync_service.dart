@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -21,7 +22,8 @@ class CloudSyncService extends ChangeNotifier {
   /// Shared singleton instance.
   static final CloudSyncService instance = CloudSyncService._internal();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  FirebaseFirestore? get _firestore =>
+      Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null;
 
   bool _isSyncing = false;
   DateTime? _lastSyncedAt;
@@ -73,6 +75,7 @@ class CloudSyncService extends ChangeNotifier {
 
   /// Schedules a debounced background backup after 3 seconds of inactivity.
   void scheduleBackup(MusicPlayerController controller) {
+    if (_firestore == null) return;
     final String? authUid = GoogleAuthService.instance.firebaseUid;
     final String? profileUid =
         GoogleAuthService.instance.currentUser?.firebaseUid;
@@ -106,6 +109,9 @@ class CloudSyncService extends ChangeNotifier {
   /// Performs a full merge-and-backup sync with Cloud Firestore for the
   /// currently signed-in Firebase user. Returns `true` if sync succeeded.
   Future<bool> syncNow(MusicPlayerController controller) async {
+    final FirebaseFirestore? firestore = _firestore;
+    if (firestore == null) return false;
+
     final String? uid = GoogleAuthService.instance.firebaseUid;
     final String? profileUid =
         GoogleAuthService.instance.currentUser?.firebaseUid;
@@ -128,7 +134,7 @@ class CloudSyncService extends ChangeNotifier {
       }
       await _writeOwnerUid(uid);
 
-      final DocumentReference<Map<String, dynamic>> userDoc = _firestore
+      final DocumentReference<Map<String, dynamic>> userDoc = firestore
           .collection('users')
           .doc(uid);
       final CollectionReference<Map<String, dynamic>> libraryCol = userDoc

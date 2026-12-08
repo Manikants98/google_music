@@ -126,6 +126,21 @@ class GoogleAccountDialog extends StatefulWidget {
 class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
   bool _switchAccountExpanded = true;
 
+  Future<void> _handleSignIn(
+    GoogleAuthService auth,
+    MusicPlayerController controller,
+  ) async {
+    final bool signedIn = await auth.signIn();
+    if (!mounted) return;
+    if (signedIn) {
+      unawaited(CloudSyncService.instance.syncNow(controller));
+    } else if (auth.lastError != null && auth.lastError!.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(auth.lastError!)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -178,12 +193,7 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
         iconColor: accent,
         onTap: auth.isBusy
             ? null
-            : () async {
-                final bool signedIn = await auth.signIn();
-                if (signedIn) {
-                  unawaited(CloudSyncService.instance.syncNow(controller));
-                }
-              },
+            : () => _handleSignIn(auth, controller),
       ),
       if (user != null) ...<_AccountOption>[
         _AccountOption(
@@ -389,16 +399,7 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                           size: M3EButtonSize.md,
                           onPressed: auth.isBusy
                               ? null
-                              : () async {
-                                  final bool signedIn = await auth.signIn();
-                                  if (signedIn) {
-                                    unawaited(
-                                      CloudSyncService.instance.syncNow(
-                                        controller,
-                                      ),
-                                    );
-                                  }
-                                },
+                              : () => _handleSignIn(auth, controller),
                         ),
                       const SizedBox(height: 22),
                       Container(

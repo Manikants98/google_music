@@ -20,6 +20,7 @@ import 'core/offline/offline_download_service.dart';
 import 'core/playlist/playlist_service.dart';
 import 'core/sync/cloud_sync_service.dart';
 import 'core/theme/app_font.dart';
+import 'firebase_options.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/library/presentation/library_screen.dart';
 import 'features/player/presentation/mini_player.dart';
@@ -104,14 +105,23 @@ Future<void> main() async {
   );
   await playerController.initialize();
   try {
-    await Firebase.initializeApp();
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+  } on UnsupportedError catch (e) {
+    debugPrint('[main] Firebase not configured on this platform: $e');
+  } on FirebaseException catch (e) {
+    debugPrint('[main] Firebase disabled (${e.code}): ${e.message ?? ''}');
   } catch (e) {
-    debugPrint('[main] Firebase initialization error: $e');
+    debugPrint('[main] Firebase initialization skipped: $e');
   }
   CloudSyncService.instance.attachController(playerController);
   unawaited(
     GoogleAuthService.instance.init().then((_) {
-      if (GoogleAuthService.instance.firebaseUid != null) {
+      if (Firebase.apps.isNotEmpty &&
+          GoogleAuthService.instance.firebaseUid != null) {
         unawaited(CloudSyncService.instance.syncNow(playerController));
       }
     }),
