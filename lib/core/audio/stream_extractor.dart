@@ -86,6 +86,11 @@ class AudioStreamExtractor {
       ? YoutubeExplode(httpClient: YoutubeHttpClient(_WebYoutubeProxyClient()))
       : YoutubeExplode();
 
+  /// Direct HTTP client for fast Innertube player requests (bypasses
+  /// youtube_explode_dart's unauthenticated HEAD pre-check that triggers 403).
+  final http.Client _directHttp =
+      kIsWeb ? _WebYoutubeProxyClient() : http.Client();
+
   /// Active audio quality preference.
   AudioQuality _audioQuality = AudioQuality.high;
 
@@ -214,31 +219,35 @@ class AudioStreamExtractor {
     final sw = Stopwatch()..start();
     final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
 
-    /// Tier 1: On Apple devices prefer native iOS client (AAC/M4A for AVPlayer);
-    /// elsewhere use fast-path default extraction with watch page bypass.
-    try {
-      final manifest = await _client.videos.streamsClient
-          .getManifest(
-            videoId,
-            ytClients: isApple
-                ? <YoutubeApiClient>[YoutubeApiClient.ios]
-                : null,
-            requireWatchPage: false,
-          )
-          .timeout(const Duration(seconds: 6));
-      _lastExtractionMs = sw.elapsedMilliseconds;
-
-      final candidates = _extractCandidateUrls(manifest);
+    /// Tier 1: Direct Innertube /youtubei/v1/player (IOS / ANDROID_SDKless).
+    /// Bypasses youtube_explode_dart's HEAD pre-check without User-Agent that
+    /// YouTube CDN rejects with 403.
+    final directClients = isApple
+        ? <YoutubeApiClient>[
+            YoutubeApiClient.ios,
+            YoutubeApiClient.androidSdkless,
+          ]
+        : <YoutubeApiClient>[
+            YoutubeApiClient.androidSdkless,
+            YoutubeApiClient.ios,
+          ];
+    for (final ytClient in directClients) {
+      final candidates = await _fetchInnertubeCandidates(
+        videoId,
+        ytClient,
+        timeout: const Duration(seconds: 6),
+      );
       if (candidates.isNotEmpty) {
+        _lastExtractionMs = sw.elapsedMilliseconds;
         _cache[videoId] = StreamCacheEntry(
           candidateUrls: candidates,
           extractedAt: DateTime.now(),
         );
         return candidates;
       }
-    } catch (_) {}
+    }
 
-    /// Tier 2: Android VR client (clean direct AAC/M4A streams without PO Token).
+    /// Tier 2: Android VR client via youtube_explode_dart.
     try {
       final manifest = await _client.videos.streamsClient
           .getManifest(
@@ -276,12 +285,12 @@ class AudioStreamExtractor {
       }
     } catch (_) {}
 
-    /// Tier 4: Android client fallback.
+    /// Tier 4: TV client fallback.
     try {
       final manifest = await _client.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: <YoutubeApiClient>[YoutubeApiClient.android],
+            ytClients: <YoutubeApiClient>[YoutubeApiClient.tv],
           )
           .timeout(const Duration(seconds: 10));
       _lastExtractionMs = sw.elapsedMilliseconds;
@@ -299,6 +308,80 @@ class AudioStreamExtractor {
     return <String>[];
   }
 
+  /// Fetches and ranks stream URLs directly from Innertube `/youtubei/v1/player`.
+  Future<List<String>> _fetchInnertubeCandidates(
+    String videoId,
+    YoutubeApiClient ytClient, {
+    required Duration timeout,
+  }) async {
+    try {
+      final clientMap =
+          ytClient.payload['context']?['client'] as Map<String, dynamic>?;
+      final userAgent = clientMap?['userAgent'] as String?;
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        ...ytClient.headers,
+        if (userAgent != null && userAgent.isNotEmpty) 'User-Agent': userAgent,
+      };
+      final body = jsonEncode(<String, dynamic>{
+        ...ytClient.payload,
+        'videoId': videoId,
+      });
+
+      final response = await _directHttp
+          .post(Uri.parse(ytClient.apiUrl), headers: headers, body: body)
+          .timeout(timeout);
+      if (response.statusCode != 200) return <String>[];
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) return <String>[];
+      final streamingData = decoded['streamingData'];
+      if (streamingData is! Map<String, dynamic>) return <String>[];
+
+      final aacStreams = <_StreamCandidate>[];
+      final opusStreams = <_StreamCandidate>[];
+      final muxedStreams = <_StreamCandidate>[];
+
+      final adaptive = streamingData['adaptiveFormats'];
+      if (adaptive is List) {
+        for (final item in adaptive) {
+          if (item is! Map<String, dynamic>) continue;
+          final url = item['url'] as String?;
+          final mime = (item['mimeType'] as String? ?? '').toLowerCase();
+          if (url == null || url.isEmpty || !mime.startsWith('audio/')) {
+            continue;
+          }
+          final bitrate = (item['bitrate'] as num?)?.toInt() ?? 0;
+          final candidate = _StreamCandidate(url: url, bitrate: bitrate);
+          if (mime.contains('audio/mp4')) {
+            aacStreams.add(candidate);
+          } else {
+            opusStreams.add(candidate);
+          }
+        }
+      }
+
+      final formats = streamingData['formats'];
+      if (formats is List) {
+        for (final item in formats) {
+          if (item is! Map<String, dynamic>) continue;
+          final url = item['url'] as String?;
+          if (url == null || url.isEmpty) continue;
+          final bitrate = (item['bitrate'] as num?)?.toInt() ?? 0;
+          muxedStreams.add(_StreamCandidate(url: url, bitrate: bitrate));
+        }
+      }
+
+      return _rankCandidateUrls(
+        aacStreams: aacStreams,
+        opusStreams: opusStreams,
+        muxedStreams: muxedStreams,
+      );
+    } catch (_) {
+      return <String>[];
+    }
+  }
+
   /// Extracts the direct audio playback URL for a YouTube video ID.
   Future<String?> getAudioStreamUrl(
     String videoId, {
@@ -313,46 +396,83 @@ class AudioStreamExtractor {
 
   /// Extracts candidate playback URLs ordered by quality preference and buffer responsiveness.
   List<String> _extractCandidateUrls(StreamManifest manifest) {
-    final results = <String>[];
-
     final aacStreams = manifest.audioOnly
         .where((s) => s.container.name.toLowerCase() == 'mp4')
+        .map(
+          (s) => _StreamCandidate(
+            url: s.url.toString(),
+            bitrate: s.bitrate.bitsPerSecond,
+          ),
+        )
         .toList();
+    final opusStreams = manifest.audioOnly
+        .where((s) => s.container.name.toLowerCase() != 'mp4')
+        .map(
+          (s) => _StreamCandidate(
+            url: s.url.toString(),
+            bitrate: s.bitrate.bitsPerSecond,
+          ),
+        )
+        .toList();
+    final muxedStreams = manifest.muxed
+        .map(
+          (s) => _StreamCandidate(
+            url: s.url.toString(),
+            bitrate: s.bitrate.bitsPerSecond,
+          ),
+        )
+        .toList();
+
+    return _rankCandidateUrls(
+      aacStreams: aacStreams,
+      opusStreams: opusStreams,
+      muxedStreams: muxedStreams,
+    );
+  }
+
+  /// Ranks candidate audio/muxed streams by active quality tier and platform support.
+  List<String> _rankCandidateUrls({
+    required List<_StreamCandidate> aacStreams,
+    required List<_StreamCandidate> opusStreams,
+    required List<_StreamCandidate> muxedStreams,
+  }) {
+    final results = <String>[];
+
     // AVFoundation (iOS / macOS) does not support WebM/Opus audio containers.
     final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
-    final opusStreams = isApple
-        ? <AudioOnlyStreamInfo>[]
-        : manifest.audioOnly
-            .where((s) => s.container.name.toLowerCase() != 'mp4')
-            .toList();
+    final sortedAac = List<_StreamCandidate>.from(aacStreams)
+      ..sort((a, b) => a.bitrate.compareTo(b.bitrate));
+    final sortedOpus = isApple
+        ? <_StreamCandidate>[]
+        : (List<_StreamCandidate>.from(opusStreams)
+            ..sort((a, b) => a.bitrate.compareTo(b.bitrate)));
+    final sortedMuxed = List<_StreamCandidate>.from(muxedStreams)
+      ..sort((a, b) => a.bitrate.compareTo(b.bitrate));
 
     final effectiveQuality = _resolveEffectiveQuality();
     switch (effectiveQuality) {
       case AudioQuality.low:
         // Prioritize lightweight streams (~50-96 kbps Opus/AAC)
-        if (opusStreams.isNotEmpty) {
-          final lowOpus = opusStreams.sortByBitrate().first.url.toString();
-          results.add(lowOpus);
+        if (sortedOpus.isNotEmpty) {
+          results.add(sortedOpus.first.url);
         }
-        if (aacStreams.isNotEmpty) {
-          final lowAac = aacStreams.sortByBitrate().first.url.toString();
+        if (sortedAac.isNotEmpty) {
+          final lowAac = sortedAac.first.url;
           if (!results.contains(lowAac)) results.add(lowAac);
         }
-        // Add higher bitrate as fallback
-        if (aacStreams.isNotEmpty) {
-          final bestAac = aacStreams.withHighestBitrate().url.toString();
+        if (sortedAac.isNotEmpty) {
+          final bestAac = sortedAac.last.url;
           if (!results.contains(bestAac)) results.add(bestAac);
         }
         break;
 
       case AudioQuality.normal:
         // Prioritize standard 128-160 kbps AAC/Opus
-        if (aacStreams.isNotEmpty) {
-          final standardAac = aacStreams.sortByBitrate().first.url.toString();
-          results.add(standardAac);
+        if (sortedAac.isNotEmpty) {
+          results.add(sortedAac.first.url);
         }
-        if (opusStreams.isNotEmpty) {
-          final bestOpus = opusStreams.withHighestBitrate().url.toString();
+        if (sortedOpus.isNotEmpty) {
+          final bestOpus = sortedOpus.last.url;
           if (!results.contains(bestOpus)) results.add(bestOpus);
         }
         break;
@@ -360,24 +480,27 @@ class AudioStreamExtractor {
       case AudioQuality.auto:
       case AudioQuality.high:
         // Prioritize highest bitrate available (AAC 256 / Opus high)
-        if (aacStreams.isNotEmpty) {
-          final bestAac = aacStreams.withHighestBitrate().url.toString();
-          results.add(bestAac);
+        if (sortedAac.isNotEmpty) {
+          results.add(sortedAac.last.url);
+          if (sortedAac.length > 1) {
+            final lowAac = sortedAac.first.url;
+            if (!results.contains(lowAac)) results.add(lowAac);
+          }
         }
-        if (opusStreams.isNotEmpty) {
-          final bestOpus = opusStreams.withHighestBitrate().url.toString();
+        if (sortedOpus.isNotEmpty) {
+          final bestOpus = sortedOpus.last.url;
           if (!results.contains(bestOpus)) results.add(bestOpus);
         }
-        if (opusStreams.length > 1) {
-          final fastLowOpus = opusStreams.sortByBitrate().first.url.toString();
+        if (sortedOpus.length > 1) {
+          final fastLowOpus = sortedOpus.first.url;
           if (!results.contains(fastLowOpus)) results.add(fastLowOpus);
         }
         break;
     }
 
     /// Muxed MP4 video+audio fallback (extremely resilient against 403 errors).
-    if (manifest.muxed.isNotEmpty) {
-      final bestMuxed = manifest.muxed.sortByBitrate().last.url.toString();
+    if (sortedMuxed.isNotEmpty) {
+      final bestMuxed = sortedMuxed.last.url;
       if (!results.contains(bestMuxed)) {
         results.add(bestMuxed);
       }
@@ -397,5 +520,13 @@ class AudioStreamExtractor {
   /// Closes internal network resources.
   void close() {
     _client.close();
+    _directHttp.close();
   }
+}
+
+class _StreamCandidate {
+  final String url;
+  final int bitrate;
+
+  const _StreamCandidate({required this.url, required this.bitrate});
 }

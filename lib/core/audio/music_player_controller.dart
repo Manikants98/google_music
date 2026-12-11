@@ -26,6 +26,7 @@ import '../update/app_update_service.dart';
 import 'audio_equalizer_preset.dart';
 import 'audio_quality.dart';
 import 'audio_route_service.dart';
+import 'local_audio_proxy.dart';
 import 'music_audio_handler.dart';
 import 'stream_extractor.dart';
 import 'web_yt_player.dart';
@@ -80,6 +81,9 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Extractor service for YouTube streams.
   final AudioStreamExtractor _extractor = AudioStreamExtractor();
+
+  /// Loopback chunked proxy for AVPlayer on Apple platforms.
+  final LocalAudioProxy _audioProxy = LocalAudioProxy();
 
   /// InnerTube client for search and recommendations.
   final InnerTubeClient innerTubeClient = InnerTubeClient();
@@ -1281,9 +1285,13 @@ class MusicPlayerController extends ChangeNotifier {
     }
 
     try {
-      await _cancelCrossfade(stopFadingOut: true);
+      await _cancelCrossfade(stopFadingOut: true, clearPreload: true);
       await _player.stop();
       await _player.setVolume(1.0);
+      if (_standbyPlayer.playing || _standbyPlayer.audioSource != null) {
+        await _standbyPlayer.stop().catchError((_) {});
+        await _standbyPlayer.setVolume(1.0).catchError((_) {});
+      }
 
       final loaded = await _loadTrackIntoPlayer(
         targetPlayer: _player,
@@ -1349,6 +1357,23 @@ class MusicPlayerController extends ChangeNotifier {
     };
   }
 
+  /// Builds an [AudioSource] for a remote stream URL, routing through the
+  /// chunked loopback proxy on Apple platforms to avoid CDN >1 MB range 403s.
+  Future<ja.AudioSource> _buildNetworkAudioSource(String streamUrl) async {
+    final upstreamHeaders = _headersForStreamUrl(streamUrl);
+    if (!kIsWeb && (Platform.isIOS || Platform.isMacOS)) {
+      final proxyUri = await _audioProxy.register(
+        streamUrl,
+        headers: upstreamHeaders,
+      );
+      return ja.AudioSource.uri(proxyUri);
+    }
+    return ja.AudioSource.uri(
+      Uri.parse(streamUrl),
+      headers: upstreamHeaders,
+    );
+  }
+
   /// Resolves and loads offline or streaming audio for [song] into [targetPlayer].
   Future<bool> _loadTrackIntoPlayer({
     required ja.AudioPlayer targetPlayer,
@@ -1388,10 +1413,7 @@ class MusicPlayerController extends ChangeNotifier {
     for (final candidateUrl in candidates) {
       if (isCancelled()) return false;
       try {
-        final audioSource = ja.AudioSource.uri(
-          Uri.parse(candidateUrl),
-          headers: _headersForStreamUrl(candidateUrl),
-        );
+        final audioSource = await _buildNetworkAudioSource(candidateUrl);
         await targetPlayer
             .setAudioSource(
               audioSource,
@@ -1417,10 +1439,7 @@ class MusicPlayerController extends ChangeNotifier {
     for (final freshUrl in freshCandidates) {
       if (isCancelled()) return false;
       try {
-        final freshSource = ja.AudioSource.uri(
-          Uri.parse(freshUrl),
-          headers: _headersForStreamUrl(freshUrl),
-        );
+        final freshSource = await _buildNetworkAudioSource(freshUrl);
         await targetPlayer
             .setAudioSource(
               freshSource,
@@ -1572,9 +1591,18 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Instantly swaps to the pre-buffered standby track with zero loading delay.
   Future<void> _activatePreloadedNext(SongModel incomingSong) async {
+    ++_sessionToken;
+    ++_preloadToken;
+    _isPreloadingNext = false;
     _preloadedNextSong = null;
+
     final outgoingPlayer = _activePlayer;
     final incomingPlayer = _standbyPlayer;
+
+    if (incomingPlayer.audioSource == null) {
+      await playSong(incomingSong);
+      return;
+    }
 
     behaviorTracker.recordSongPlayStart(incomingSong);
 
@@ -1582,13 +1610,20 @@ class MusicPlayerController extends ChangeNotifier {
         ? _currentIndex + 1
         : 0;
 
+    // Always halt the outgoing player before activating the incoming player
+    // so the previous track never keeps playing in the background.
+    await outgoingPlayer.stop().catchError((_) {});
+    await outgoingPlayer.setVolume(1.0).catchError((_) {});
+
     _activePlayer = incomingPlayer;
     _transitionMetadataToSong(incomingSong, nextIndex);
 
     await incomingPlayer.setVolume(1.0);
-    unawaited(incomingPlayer.play());
-    await outgoingPlayer.stop();
-    await outgoingPlayer.setVolume(1.0);
+    unawaited(
+      incomingPlayer.play().catchError((Object err) {
+        debugPrint('[MusicPlayer] Preloaded play() error: $err');
+      }),
+    );
 
     unawaited(ensureAutoplayQueue());
     _prefetchUpcomingStreams();
@@ -1598,11 +1633,18 @@ class MusicPlayerController extends ChangeNotifier {
   /// Executes an equal-power (cos/sin) crossfade between active and standby players.
   Future<void> _startCrossfadeTransition(SongModel incomingSong) async {
     if (_isCrossfading) return;
-    _isCrossfading = true;
-    _preloadedNextSong = null;
-
     final outgoingPlayer = _activePlayer;
     final incomingPlayer = _standbyPlayer;
+    if (incomingPlayer.audioSource == null) {
+      _preloadedNextSong = null;
+      return;
+    }
+
+    ++_sessionToken;
+    ++_preloadToken;
+    _isPreloadingNext = false;
+    _isCrossfading = true;
+    _preloadedNextSong = null;
     final outgoingSong = _currentSong;
 
     if (outgoingSong != null) {
@@ -3020,6 +3062,7 @@ class MusicPlayerController extends ChangeNotifier {
     _playerA.dispose();
     _playerB.dispose();
     _extractor.close();
+    unawaited(_audioProxy.dispose());
     positionNotifier.dispose();
     bufferedPositionNotifier.dispose();
     super.dispose();
