@@ -44,20 +44,39 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
 
   Timer? _autoPlayTimer;
   bool _isUserInteracting = false;
+  bool _isStepping = false;
   int _currentStep = 0;
   double _dragDelta = 0.0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncCurrentStepFromController();
+    });
     _startAutoPlay();
+  }
+
+  /// Syncs [_currentStep] with the actual scroll offset so restored scroll
+  /// positions never cause multi-card jumps on the next swipe.
+  void _syncCurrentStepFromController() {
+    if (!_controller.hasClients || !_controller.position.hasViewportDimension) {
+      return;
+    }
+    final double stepPixels = _controller.position.viewportDimension / 16.0;
+    if (stepPixels > 0) {
+      _currentStep = (_controller.offset / stepPixels).round();
+    }
   }
 
   /// Starts the automatic carousel slide timer advancing one card at a time.
   void _startAutoPlay() {
     _autoPlayTimer?.cancel();
     _autoPlayTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted || _isUserInteracting || widget.songs.isEmpty) return;
+      if (!mounted || _isUserInteracting || _isStepping || widget.songs.isEmpty) {
+        return;
+      }
       final int songCount = widget.songs.take(15).length;
       if (songCount > 0) {
         _stepBy(1, songCount);
@@ -65,17 +84,27 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     });
   }
 
-  /// Advances the carousel by exactly [delta] cards with exact slot alignment.
+  /// Advances the carousel by strictly one card ([delta] clamped to ±1) with exact slot alignment.
   void _stepBy(int delta, int songCount, {bool withHaptic = false}) {
-    if (!_controller.hasClients || !_controller.position.hasViewportDimension) {
+    if (_isStepping ||
+        songCount <= 1 ||
+        !_controller.hasClients ||
+        !_controller.position.hasViewportDimension) {
       return;
     }
     final double stepPixels = _controller.position.viewportDimension / 16.0;
-    if (delta < 0 && _currentStep <= 0) {
+    if (stepPixels <= 0) return;
+
+    final int clampedDelta = delta.clamp(-1, 1);
+    if (clampedDelta == 0) return;
+
+    _syncCurrentStepFromController();
+
+    if (clampedDelta < 0 && _currentStep <= 0) {
       _currentStep = songCount;
       _controller.jumpTo(_currentStep * stepPixels);
     }
-    _currentStep += delta;
+    _currentStep += clampedDelta;
     if (_currentStep >= songCount * 100) {
       _currentStep = _currentStep % songCount;
       _controller.jumpTo(_currentStep * stepPixels);
@@ -84,11 +113,16 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     if (withHaptic) {
       M3EHaptics.trigger(M3EHapticFeedback.light);
     }
-    _controller.animateTo(
-      _currentStep * stepPixels,
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeOutCubic,
-    );
+    _isStepping = true;
+    _controller
+        .animateTo(
+          _currentStep * stepPixels,
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() {
+          _isStepping = false;
+        });
   }
 
   /// Pauses auto-play while the user is actively touching or dragging.
