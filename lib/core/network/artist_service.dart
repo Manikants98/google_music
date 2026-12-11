@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 
 /// Service that discovers individual artist profiles, official avatars, and metadata.
@@ -33,7 +34,10 @@ class ArtistService {
 
     /// Delimiters: comma, ampersand, bullet, vertical bar, feat., ft., with, x, X
     final parts = rawArtistString.split(
-      RegExp(r'[,&•|/]|\bfeat\.?\b|\bft\.?\b|\bwith\b|\s+[xX]\s+', caseSensitive: false),
+      RegExp(
+        r'[,&•|/]|\bfeat\.?\b|\bft\.?\b|\bwith\b|\s+[xX]\s+',
+        caseSensitive: false,
+      ),
     );
 
     final List<String> results = <String>[];
@@ -51,16 +55,41 @@ class ArtistService {
     return results.isEmpty ? <String>[rawArtistString.trim()] : results;
   }
 
-  /// Fetches the official circular artist avatar photo from the Deezer public music API.
-  /// Results are cached in memory.
+  /// Fetches an artist portrait from Wikipedia REST API with Deezer fallback.
+  /// Successful URLs are cached in memory.
   static Future<String?> fetchArtistAvatar(String artistName) async {
     final query = artistName.trim();
     if (query.isEmpty) return null;
 
     final lowerKey = query.toLowerCase();
-    if (_avatarCache.containsKey(lowerKey)) {
+    if (_avatarCache.containsKey(lowerKey) && _avatarCache[lowerKey] != null) {
       return _avatarCache[lowerKey];
     }
+
+    try {
+      final wikiSlug = Uri.encodeComponent(query.replaceAll(' ', '_'));
+      final wikiUri = Uri.parse(
+        'https://en.wikipedia.org/api/rest_v1/page/summary/$wikiSlug',
+      );
+      final wikiRes = await http
+          .get(
+            wikiUri,
+            headers: const <String, String>{'User-Agent': 'GoogleMusic/1.0'},
+          )
+          .timeout(const Duration(seconds: 4));
+      if (wikiRes.statusCode == 200) {
+        final Map<String, dynamic> wikiData =
+            json.decode(wikiRes.body) as Map<String, dynamic>;
+        final dynamic thumb = wikiData['thumbnail'];
+        if (thumb is Map) {
+          final String? source = thumb['source']?.toString();
+          if (source != null && source.isNotEmpty) {
+            _avatarCache[lowerKey] = source;
+            return source;
+          }
+        }
+      }
+    } catch (_) {}
 
     try {
       final uri = Uri.parse(
@@ -68,7 +97,8 @@ class ArtistService {
       );
       final response = await http.get(uri).timeout(const Duration(seconds: 4));
       if (response.statusCode == 200) {
-        final Map<String, dynamic> data = json.decode(response.body) as Map<String, dynamic>;
+        final Map<String, dynamic> data =
+            json.decode(response.body) as Map<String, dynamic>;
         final List<dynamic>? list = data['data'] as List<dynamic>?;
         if (list != null && list.isNotEmpty) {
           final first = list.first as Map<String, dynamic>;
@@ -83,7 +113,6 @@ class ArtistService {
       }
     } catch (_) {}
 
-    _avatarCache[lowerKey] = null;
     return null;
   }
 }

@@ -15,18 +15,50 @@ class PlaylistService extends ChangeNotifier {
   /// File handle where playlists JSON is persisted on disk.
   File? _storageFile;
 
+  /// Active account folder key (`'guest'` or user UID).
+  String _activeAccountKey = 'guest';
+
+  /// Optional callback invoked when a playlist is explicitly deleted.
+  void Function(String playlistId)? onPlaylistDeleted;
+
   /// Gets immutable list of all custom user playlists.
   List<PlaylistModel> get playlists =>
       List<PlaylistModel>.unmodifiable(_playlists);
 
-  /// Initializes playlist service by loading persisted playlists from disk.
-  Future<void> initialize() async {
+  /// Initializes playlist service by loading persisted playlists for [accountKey].
+  Future<void> initialize({String accountKey = 'guest'}) async {
     try {
+      _activeAccountKey = accountKey;
       final docDir = await getApplicationDocumentsDirectory();
-      _storageFile = File('${docDir.path}/user_playlists.json');
+      final accountDir = Directory('${docDir.path}/accounts/$_activeAccountKey');
+      await accountDir.create(recursive: true);
+      final targetFile = File('${accountDir.path}/user_playlists.json');
+      final legacyFile = File('${docDir.path}/user_playlists.json');
+      if (!await targetFile.exists() && await legacyFile.exists()) {
+        await legacyFile.rename(targetFile.path);
+      }
+      _storageFile = targetFile;
       await _loadPersistedPlaylists();
     } catch (e) {
       debugPrint('[PlaylistService] Initialization error: $e');
+    }
+  }
+
+  /// Switches local playlist storage to [accountKey], preserving each account's data separately.
+  Future<void> switchAccount(String accountKey) async {
+    if (_activeAccountKey == accountKey && _storageFile != null) return;
+    await _persist();
+    _activeAccountKey = accountKey;
+    try {
+      final docDir = await getApplicationDocumentsDirectory();
+      final accountDir = Directory('${docDir.path}/accounts/$_activeAccountKey');
+      await accountDir.create(recursive: true);
+      _storageFile = File('${accountDir.path}/user_playlists.json');
+      _playlists.clear();
+      await _loadPersistedPlaylists();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[PlaylistService] Switch account error: $e');
     }
   }
 
@@ -126,6 +158,7 @@ class PlaylistService extends ChangeNotifier {
 
     _playlists.removeAt(index);
     await _persist();
+    onPlaylistDeleted?.call(id);
     notifyListeners();
     return true;
   }

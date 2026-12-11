@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -135,46 +136,48 @@ class _SectionDetailBottomSheetState extends State<SectionDetailBottomSheet> {
                         controller.playSong(_tracks.first, newQueue: _tracks);
                       },
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: Icon(
-                        controller.isPlaylistFullyDownloaded(_tracks)
-                            ? Icons.download_done_rounded
-                            : (controller.isPlaylistDownloading(_tracks)
-                                ? Icons.hourglass_top_rounded
-                                : Icons.download_rounded),
-                        size: 20,
-                        color: controller.isPlaylistFullyDownloaded(_tracks)
-                            ? controller.dynamicAccentColor
-                            : colorScheme.onSurfaceVariant,
+                    if (!kIsWeb) ...<Widget>[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: Icon(
+                          controller.isPlaylistFullyDownloaded(_tracks)
+                              ? Icons.download_done_rounded
+                              : (controller.isPlaylistDownloading(_tracks)
+                                  ? Icons.hourglass_top_rounded
+                                  : Icons.download_rounded),
+                          size: 20,
+                          color: controller.isPlaylistFullyDownloaded(_tracks)
+                              ? controller.dynamicAccentColor
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                        tooltip: controller.isPlaylistFullyDownloaded(_tracks)
+                            ? 'All tracks downloaded'
+                            : 'Download all tracks',
+                        onPressed: () {
+                          M3EHaptics.trigger(M3EHapticFeedback.light);
+                          if (controller.isPlaylistFullyDownloaded(_tracks)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'All tracks in this section are already saved offline.',
+                                ),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                          } else {
+                            controller.downloadSongsBatch(_tracks);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Downloading ${_tracks.length} tracks in background...',
+                                ),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                        },
                       ),
-                      tooltip: controller.isPlaylistFullyDownloaded(_tracks)
-                          ? 'All tracks downloaded'
-                          : 'Download all tracks',
-                      onPressed: () {
-                        M3EHaptics.trigger(M3EHapticFeedback.light);
-                        if (controller.isPlaylistFullyDownloaded(_tracks)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'All tracks in this section are already saved offline.',
-                              ),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        } else {
-                          controller.downloadSongsBatch(_tracks);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Downloading ${_tracks.length} tracks in background...',
-                              ),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      },
-                    ),
+                    ],
                   ],
                   const SizedBox(width: 6),
                   IconButton(

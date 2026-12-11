@@ -1,9 +1,56 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'audio_quality.dart';
+
+class _WebYoutubeProxyClient extends http.BaseClient {
+  final http.Client _inner = http.Client();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final String host = request.url.host.toLowerCase();
+    final bool isYoutube =
+        host == 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtu.be';
+    if (!isYoutube) {
+      return _inner.send(request);
+    }
+
+    String? bodyText;
+    if (request is http.Request) {
+      bodyText = request.body;
+    } else {
+      final List<int> bytes = await request.finalize().toBytes();
+      if (bytes.isNotEmpty) {
+        bodyText = utf8.decode(bytes, allowMalformed: true);
+      }
+    }
+
+    final http.Request proxyReq = http.Request(
+      'POST',
+      Uri.parse('/api/web_fetch'),
+    );
+    proxyReq.headers['Content-Type'] = 'application/json';
+    proxyReq.body = jsonEncode(<String, dynamic>{
+      'url': request.url.toString(),
+      'method': request.method,
+      'headers': request.headers,
+      'body': bodyText,
+    });
+    return _inner.send(proxyReq);
+  }
+
+  @override
+  void close() {
+    _inner.close();
+  }
+}
 
 /// Cache entry holding stream URL candidates and extraction timestamp.
 class StreamCacheEntry {
@@ -35,7 +82,9 @@ class AudioStreamExtractor {
   );
 
   /// YoutubeExplode instance for parsing media manifests.
-  final YoutubeExplode _client = YoutubeExplode();
+  final YoutubeExplode _client = kIsWeb
+      ? YoutubeExplode(httpClient: YoutubeHttpClient(_WebYoutubeProxyClient()))
+      : YoutubeExplode();
 
   /// Active audio quality preference.
   AudioQuality _audioQuality = AudioQuality.high;
@@ -132,7 +181,7 @@ class AudioStreamExtractor {
 
   /// Refreshes native network condition on Android (throttled to every 15s).
   Future<void> _refreshNetworkCondition() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     if (DateTime.now().difference(_lastNetworkCheck).inSeconds < 15) return;
     _lastNetworkCheck = DateTime.now();
     try {
@@ -163,12 +212,20 @@ class AudioStreamExtractor {
   Future<List<String>> _extractCandidatesInternal(String videoId) async {
     await _refreshNetworkCondition();
     final sw = Stopwatch()..start();
+    final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
 
-    /// Tier 1: Fast-path web client extraction with watch page bypass.
+    /// Tier 1: On Apple devices prefer native iOS client (AAC/M4A for AVPlayer);
+    /// elsewhere use fast-path default extraction with watch page bypass.
     try {
       final manifest = await _client.videos.streamsClient
-          .getManifest(videoId, requireWatchPage: false)
-          .timeout(const Duration(seconds: 5));
+          .getManifest(
+            videoId,
+            ytClients: isApple
+                ? <YoutubeApiClient>[YoutubeApiClient.ios]
+                : null,
+            requireWatchPage: false,
+          )
+          .timeout(const Duration(seconds: 6));
       _lastExtractionMs = sw.elapsedMilliseconds;
 
       final candidates = _extractCandidateUrls(manifest);
@@ -181,7 +238,28 @@ class AudioStreamExtractor {
       }
     } catch (_) {}
 
-    /// Tier 2: Standard web client extraction.
+    /// Tier 2: Android VR client (clean direct AAC/M4A streams without PO Token).
+    try {
+      final manifest = await _client.videos.streamsClient
+          .getManifest(
+            videoId,
+            ytClients: <YoutubeApiClient>[YoutubeApiClient.androidVr],
+            requireWatchPage: false,
+          )
+          .timeout(const Duration(seconds: 8));
+      _lastExtractionMs = sw.elapsedMilliseconds;
+
+      final candidates = _extractCandidateUrls(manifest);
+      if (candidates.isNotEmpty) {
+        _cache[videoId] = StreamCacheEntry(
+          candidateUrls: candidates,
+          extractedAt: DateTime.now(),
+        );
+        return candidates;
+      }
+    } catch (_) {}
+
+    /// Tier 3: Standard web/default client extraction.
     try {
       final manifest = await _client.videos.streamsClient
           .getManifest(videoId)
@@ -198,14 +276,12 @@ class AudioStreamExtractor {
       }
     } catch (_) {}
 
-    /// Tier 3: Android client fallback.
+    /// Tier 4: Android client fallback.
     try {
       final manifest = await _client.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: <YoutubeApiClient>[
-              YoutubeApiClient.android,
-            ],
+            ytClients: <YoutubeApiClient>[YoutubeApiClient.android],
           )
           .timeout(const Duration(seconds: 10));
       _lastExtractionMs = sw.elapsedMilliseconds;
@@ -242,9 +318,13 @@ class AudioStreamExtractor {
     final aacStreams = manifest.audioOnly
         .where((s) => s.container.name.toLowerCase() == 'mp4')
         .toList();
-    final opusStreams = manifest.audioOnly
-        .where((s) => s.container.name.toLowerCase() != 'mp4')
-        .toList();
+    // AVFoundation (iOS / macOS) does not support WebM/Opus audio containers.
+    final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
+    final opusStreams = isApple
+        ? <AudioOnlyStreamInfo>[]
+        : manifest.audioOnly
+            .where((s) => s.container.name.toLowerCase() != 'mp4')
+            .toList();
 
     final effectiveQuality = _resolveEffectiveQuality();
     switch (effectiveQuality) {
@@ -303,6 +383,14 @@ class AudioStreamExtractor {
       }
     }
 
+    if (kIsWeb) {
+      return results
+          .map(
+            (String u) =>
+                '/api/audio_stream?url=${Uri.encodeQueryComponent(u)}',
+          )
+          .toList();
+    }
     return results;
   }
 

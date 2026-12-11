@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
@@ -84,7 +85,7 @@ Future<void> main() async {
       androidNotificationChannelId: 'com.mkx.google_music.playback',
       androidNotificationChannelName: 'Google Music Playback',
       androidNotificationOngoing: false,
-      androidStopForegroundOnPause: true,
+      androidStopForegroundOnPause: false,
       androidNotificationClickStartsActivity: true,
       androidResumeOnClick: true,
       androidNotificationIcon: 'mipmap/ic_launcher',
@@ -92,22 +93,20 @@ Future<void> main() async {
     ),
   );
 
-  final offlineService = OfflineDownloadService();
-  await offlineService.initialize();
-
-  final playlistService = PlaylistService();
-  await playlistService.initialize();
-
-  final playerController = MusicPlayerController(
-    audioHandler: audioHandler,
-    offlineService: offlineService,
-    playlistService: playlistService,
-  );
-  await playerController.initialize();
   try {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
+        options: kIsWeb
+            ? const FirebaseOptions(
+                apiKey: 'AIzaSyD7e2HEYbU3GmbVc8yqQdyUjUa83D5-aHk',
+                appId: '1:143651174318:web:3aabb75aae7876a939fa3f',
+                messagingSenderId: '143651174318',
+                projectId: 'mkx-music-app-2026',
+                authDomain: 'mkx-music-app-2026.firebaseapp.com',
+                storageBucket: 'mkx-music-app-2026.firebasestorage.app',
+                measurementId: 'G-62FZZPJHLZ',
+              )
+            : DefaultFirebaseOptions.currentPlatform,
       );
     }
   } on UnsupportedError catch (e) {
@@ -115,17 +114,29 @@ Future<void> main() async {
   } on FirebaseException catch (e) {
     debugPrint('[main] Firebase disabled (${e.code}): ${e.message ?? ''}');
   } catch (e) {
-    debugPrint('[main] Firebase initialization skipped: $e');
+    debugPrint('[main] Firebase initialization error: $e');
   }
-  CloudSyncService.instance.attachController(playerController);
-  unawaited(
-    GoogleAuthService.instance.init().then((_) {
-      if (Firebase.apps.isNotEmpty &&
-          GoogleAuthService.instance.firebaseUid != null) {
-        unawaited(CloudSyncService.instance.syncNow(playerController));
-      }
-    }),
+  await GoogleAuthService.instance.init();
+
+  final offlineService = OfflineDownloadService();
+  await offlineService.initialize();
+
+  final playlistService = PlaylistService();
+  await playlistService.initialize(
+    accountKey: GoogleAuthService.instance.activeStorageKey,
   );
+
+  final playerController = MusicPlayerController(
+    audioHandler: audioHandler,
+    offlineService: offlineService,
+    playlistService: playlistService,
+  );
+  await playerController.initialize();
+  CloudSyncService.instance.attachController(playerController);
+  if (Firebase.apps.isNotEmpty &&
+      GoogleAuthService.instance.firebaseUid != null) {
+    unawaited(CloudSyncService.instance.syncNow(playerController));
+  }
 
   runApp(GoogleMusicApp(controller: playerController));
 }
@@ -150,264 +161,267 @@ class GoogleMusicApp extends StatelessWidget {
           value: CloudSyncService.instance,
         ),
       ],
-      child: Selector<
-        MusicPlayerController,
-        ({ThemeMode mode, Color accent, AppFontFamily font})
-      >(
-        selector: (_, music) => (
-          mode: music.themeMode,
-          accent: music.dynamicAccentColor,
-          font: music.appFont,
-        ),
-        builder: (context, themeProps, child) {
-          final font = themeProps.font.resolveFontFamily();
-
-          /// Dynamically seed dark color scheme with muted tonal surfaces & containers.
-          final ColorScheme baseDarkScheme = ColorScheme.fromSeed(
-            seedColor: themeProps.accent,
-            brightness: Brightness.dark,
-          );
-
-          final Color dynamicDarkSurface = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.04),
-            const Color(0xFF0F0E11),
-          );
-
-          final Color dynamicDarkCardLow = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.05),
-            baseDarkScheme.surfaceContainerLow,
-          );
-
-          final Color dynamicDarkCardMid = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.07),
-            baseDarkScheme.surfaceContainer,
-          );
-
-          final Color dynamicDarkCardHigh = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.09),
-            baseDarkScheme.surfaceContainerHigh,
-          );
-
-          final Color dynamicDarkCard = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.06),
-            baseDarkScheme.surfaceContainerLow,
-          );
-
-          final Color darkTonalBg = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.46),
-            const Color(0xFF1B1619),
-          );
-
-          final Color darkTonalFg = Colors.white.withValues(alpha: 0.94);
-
-          final Color mutedDarkPrimary = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.72),
-            const Color(0xFFE6E1E5),
-          );
-
-          final ColorScheme unifiedDarkScheme = baseDarkScheme.copyWith(
-            primary: mutedDarkPrimary,
-            onPrimary: const Color(0xFF141216),
-            primaryContainer: darkTonalBg,
-            onPrimaryContainer: darkTonalFg,
-            secondaryContainer: darkTonalBg,
-            onSecondaryContainer: darkTonalFg,
-            surface: dynamicDarkSurface,
-            surfaceContainerLow: dynamicDarkCardLow,
-            surfaceContainer: dynamicDarkCardMid,
-            surfaceContainerHigh: dynamicDarkCardHigh,
-            surfaceContainerHighest: dynamicDarkCard,
-          );
-
-          final ThemeData darkTheme = ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            scaffoldBackgroundColor: dynamicDarkSurface,
-            colorScheme: unifiedDarkScheme,
-            fontFamily: font,
-            switchTheme: SwitchThemeData(
-              thumbColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return darkTonalFg;
-                }
-                return null;
-              }),
-              trackColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return darkTonalBg;
-                }
-                return null;
-              }),
+      child:
+          Selector<
+            MusicPlayerController,
+            ({ThemeMode mode, Color accent, AppFontFamily font})
+          >(
+            selector: (_, music) => (
+              mode: music.themeMode,
+              accent: music.dynamicAccentColor,
+              font: music.appFont,
             ),
-            snackBarTheme: SnackBarThemeData(
-              backgroundColor: dynamicDarkCard,
-              contentTextStyle: TextStyle(
-                color: darkTonalFg,
-                fontFamily: font,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              behavior: SnackBarBehavior.floating,
-              elevation: 8,
-            ),
-          );
+            builder: (context, themeProps, child) {
+              final font = themeProps.font.resolveFontFamily();
 
-          /// Google Light Mode Color Grading: Soft Google Snow surface with muted tonal accents.
-          final ColorScheme baseLightScheme = ColorScheme.fromSeed(
-            seedColor: themeProps.accent,
-            brightness: Brightness.light,
-          );
-
-          final Color dynamicLightSurface = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.04),
-            const Color(0xFFF9F9FC),
-          );
-
-          final Color dynamicLightCardLow = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.03),
-            const Color(0xFFF4F5F9),
-          );
-
-          final Color dynamicLightCardMid = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.04),
-            const Color(0xFFEBECEF),
-          );
-
-          final Color dynamicLightCardHigh = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.05),
-            const Color(0xFFE3E5EB),
-          );
-
-          final Color dynamicLightCard = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.06),
-            const Color(0xFFECEEF4),
-          );
-
-          final Color lightTonalBg = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.20),
-            baseLightScheme.surfaceContainerHighest,
-          );
-
-          const Color lightTonalFg = Color(0xFF191C1E);
-
-          final Color mutedLightPrimary = Color.alphaBlend(
-            themeProps.accent.withValues(alpha: 0.80),
-            const Color(0xFF191C1E),
-          );
-
-          final ColorScheme unifiedLightScheme = baseLightScheme.copyWith(
-            primary: mutedLightPrimary,
-            primaryContainer: lightTonalBg,
-            onPrimaryContainer: lightTonalFg,
-            secondaryContainer: lightTonalBg,
-            onSecondaryContainer: lightTonalFg,
-            surface: dynamicLightSurface,
-            surfaceContainerLowest: const Color(0xFFFFFFFF),
-            surfaceContainerLow: dynamicLightCardLow,
-            surfaceContainer: dynamicLightCardMid,
-            surfaceContainerHigh: dynamicLightCardHigh,
-            surfaceContainerHighest: dynamicLightCard,
-            onSurface: lightTonalFg,
-            onSurfaceVariant: const Color(0xFF44474E),
-          );
-
-          final ThemeData lightTheme = ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.light,
-            scaffoldBackgroundColor: dynamicLightSurface,
-            colorScheme: unifiedLightScheme,
-            fontFamily: font,
-            switchTheme: SwitchThemeData(
-              thumbColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return lightTonalFg;
-                }
-                return null;
-              }),
-              trackColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return lightTonalBg;
-                }
-                return null;
-              }),
-            ),
-            snackBarTheme: SnackBarThemeData(
-              backgroundColor: dynamicLightCard,
-              contentTextStyle: TextStyle(
-                color: lightTonalFg,
-                fontFamily: font,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              behavior: SnackBarBehavior.floating,
-              elevation: 8,
-            ),
-          );
-
-          final isDark =
-              themeProps.mode == ThemeMode.dark ||
-              (themeProps.mode == ThemeMode.system &&
-                  MediaQuery.platformBrightnessOf(context) == Brightness.dark);
-
-          final M3EColorScheme m3eColorScheme =
-              M3EColorScheme.fromSeed(
-                themeProps.accent,
-                brightness: isDark ? Brightness.dark : Brightness.light,
-              ).copyWith(
-                primary: isDark ? mutedDarkPrimary : mutedLightPrimary,
-                primaryContainer: isDark ? darkTonalBg : lightTonalBg,
-                onPrimaryContainer: isDark ? darkTonalFg : lightTonalFg,
-                secondaryContainer: isDark ? darkTonalBg : lightTonalBg,
-                onSecondaryContainer: isDark ? darkTonalFg : lightTonalFg,
-                surface: isDark ? dynamicDarkSurface : dynamicLightSurface,
-                surfaceContainerLow: isDark
-                    ? dynamicDarkCardLow
-                    : dynamicLightCardLow,
-                surfaceContainer: isDark
-                    ? dynamicDarkCardMid
-                    : dynamicLightCardMid,
-                surfaceContainerHigh: isDark
-                    ? dynamicDarkCardHigh
-                    : dynamicLightCardHigh,
-                surfaceContainerHighest: isDark
-                    ? dynamicDarkCard
-                    : dynamicLightCard,
+              /// Dynamically seed dark color scheme with muted tonal surfaces & containers.
+              final ColorScheme baseDarkScheme = ColorScheme.fromSeed(
+                seedColor: themeProps.accent,
+                brightness: Brightness.dark,
               );
 
-          final m3eThemeData = M3EThemeData(colorScheme: m3eColorScheme)
-              .copyWith(fontFamily: font);
+              final Color dynamicDarkSurface = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.04),
+                const Color(0xFF0F0E11),
+              );
 
-          return MaterialApp(
-            navigatorKey: rootNavigatorKey,
-            title: 'Google Music',
-            debugShowCheckedModeBanner: false,
-            scrollBehavior: const HiddenScrollBehavior(),
-            themeMode: themeProps.mode,
-            theme: lightTheme,
-            darkTheme: darkTheme,
-            themeAnimationDuration: const Duration(milliseconds: 650),
-            themeAnimationCurve: Curves.easeInOutCubic,
-            builder: (context, appChild) {
-              return ScrollConfiguration(
-                behavior: const HiddenScrollBehavior(),
-                child: M3ETheme(
-                  data: m3eThemeData,
-                  child: appChild ?? const SizedBox.shrink(),
+              final Color dynamicDarkCardLow = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.05),
+                baseDarkScheme.surfaceContainerLow,
+              );
+
+              final Color dynamicDarkCardMid = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.07),
+                baseDarkScheme.surfaceContainer,
+              );
+
+              final Color dynamicDarkCardHigh = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.09),
+                baseDarkScheme.surfaceContainerHigh,
+              );
+
+              final Color dynamicDarkCard = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.06),
+                baseDarkScheme.surfaceContainerLow,
+              );
+
+              final Color darkTonalBg = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.46),
+                const Color(0xFF1B1619),
+              );
+
+              final Color darkTonalFg = Colors.white.withValues(alpha: 0.94);
+
+              final Color mutedDarkPrimary = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.72),
+                const Color(0xFFE6E1E5),
+              );
+
+              final ColorScheme unifiedDarkScheme = baseDarkScheme.copyWith(
+                primary: mutedDarkPrimary,
+                onPrimary: const Color(0xFF141216),
+                primaryContainer: darkTonalBg,
+                onPrimaryContainer: darkTonalFg,
+                secondaryContainer: darkTonalBg,
+                onSecondaryContainer: darkTonalFg,
+                surface: dynamicDarkSurface,
+                surfaceContainerLow: dynamicDarkCardLow,
+                surfaceContainer: dynamicDarkCardMid,
+                surfaceContainerHigh: dynamicDarkCardHigh,
+                surfaceContainerHighest: dynamicDarkCard,
+              );
+
+              final ThemeData darkTheme = ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.dark,
+                scaffoldBackgroundColor: dynamicDarkSurface,
+                colorScheme: unifiedDarkScheme,
+                fontFamily: font,
+                switchTheme: SwitchThemeData(
+                  thumbColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return darkTonalFg;
+                    }
+                    return null;
+                  }),
+                  trackColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return darkTonalBg;
+                    }
+                    return null;
+                  }),
+                ),
+                snackBarTheme: SnackBarThemeData(
+                  backgroundColor: dynamicDarkCard,
+                  contentTextStyle: TextStyle(
+                    color: darkTonalFg,
+                    fontFamily: font,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  behavior: SnackBarBehavior.floating,
+                  elevation: 8,
+                ),
+              );
+
+              /// Google Light Mode Color Grading: Soft Google Snow surface with muted tonal accents.
+              final ColorScheme baseLightScheme = ColorScheme.fromSeed(
+                seedColor: themeProps.accent,
+                brightness: Brightness.light,
+              );
+
+              final Color dynamicLightSurface = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.04),
+                const Color(0xFFF9F9FC),
+              );
+
+              final Color dynamicLightCardLow = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.06),
+                const Color(0xFFF3F4F8),
+              );
+
+              final Color dynamicLightCardMid = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.04),
+                const Color(0xFFEBECEF),
+              );
+
+              final Color dynamicLightCardHigh = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.05),
+                const Color(0xFFE3E5EB),
+              );
+
+              final Color dynamicLightCard = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.06),
+                const Color(0xFFECEEF4),
+              );
+
+              final Color lightTonalBg = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.20),
+                baseLightScheme.surfaceContainerHighest,
+              );
+
+              const Color lightTonalFg = Color(0xFF191C1E);
+
+              final Color mutedLightPrimary = Color.alphaBlend(
+                themeProps.accent.withValues(alpha: 0.80),
+                const Color(0xFF191C1E),
+              );
+
+              final ColorScheme unifiedLightScheme = baseLightScheme.copyWith(
+                primary: mutedLightPrimary,
+                primaryContainer: lightTonalBg,
+                onPrimaryContainer: lightTonalFg,
+                secondaryContainer: lightTonalBg,
+                onSecondaryContainer: lightTonalFg,
+                surface: dynamicLightSurface,
+                surfaceContainerLowest: const Color(0xFFFFFFFF),
+                surfaceContainerLow: dynamicLightCardLow,
+                surfaceContainer: dynamicLightCardMid,
+                surfaceContainerHigh: dynamicLightCardHigh,
+                surfaceContainerHighest: dynamicLightCard,
+                onSurface: lightTonalFg,
+                onSurfaceVariant: const Color(0xFF44474E),
+              );
+
+              final ThemeData lightTheme = ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.light,
+                scaffoldBackgroundColor: dynamicLightSurface,
+                colorScheme: unifiedLightScheme,
+                fontFamily: font,
+                switchTheme: SwitchThemeData(
+                  thumbColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return lightTonalFg;
+                    }
+                    return null;
+                  }),
+                  trackColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return lightTonalBg;
+                    }
+                    return null;
+                  }),
+                ),
+                snackBarTheme: SnackBarThemeData(
+                  backgroundColor: dynamicLightCard,
+                  contentTextStyle: TextStyle(
+                    color: lightTonalFg,
+                    fontFamily: font,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  behavior: SnackBarBehavior.floating,
+                  elevation: 8,
+                ),
+              );
+
+              final isDark =
+                  themeProps.mode == ThemeMode.dark ||
+                  (themeProps.mode == ThemeMode.system &&
+                      MediaQuery.platformBrightnessOf(context) ==
+                          Brightness.dark);
+
+              final M3EColorScheme m3eColorScheme =
+                  M3EColorScheme.fromSeed(
+                    themeProps.accent,
+                    brightness: isDark ? Brightness.dark : Brightness.light,
+                  ).copyWith(
+                    primary: isDark ? mutedDarkPrimary : mutedLightPrimary,
+                    primaryContainer: isDark ? darkTonalBg : lightTonalBg,
+                    onPrimaryContainer: isDark ? darkTonalFg : lightTonalFg,
+                    secondaryContainer: isDark ? darkTonalBg : lightTonalBg,
+                    onSecondaryContainer: isDark ? darkTonalFg : lightTonalFg,
+                    surface: isDark ? dynamicDarkSurface : dynamicLightSurface,
+                    surfaceContainerLow: isDark
+                        ? dynamicDarkCardLow
+                        : dynamicLightCardLow,
+                    surfaceContainer: isDark
+                        ? dynamicDarkCardMid
+                        : dynamicLightCardMid,
+                    surfaceContainerHigh: isDark
+                        ? dynamicDarkCardHigh
+                        : dynamicLightCardHigh,
+                    surfaceContainerHighest: isDark
+                        ? dynamicDarkCard
+                        : dynamicLightCard,
+                  );
+
+              final m3eThemeData = M3EThemeData(colorScheme: m3eColorScheme)
+                  .copyWith(fontFamily: font);
+
+              return MaterialApp(
+                navigatorKey: rootNavigatorKey,
+                title: 'Google Music',
+                debugShowCheckedModeBanner: false,
+                scrollBehavior: const HiddenScrollBehavior(),
+                themeMode: themeProps.mode,
+                theme: lightTheme,
+                darkTheme: darkTheme,
+                themeAnimationDuration: const Duration(milliseconds: 650),
+                themeAnimationCurve: Curves.easeInOutCubic,
+                builder: (context, appChild) {
+                  return ScrollConfiguration(
+                    behavior: const HiddenScrollBehavior(),
+                    child: M3ETheme(
+                      data: m3eThemeData,
+                      child: appChild ?? const SizedBox.shrink(),
+                    ),
+                  );
+                },
+                home: const GoogleMusicSplashScreen(
+                  nextScreen: MainNavigationShell(),
                 ),
               );
             },
-            home: const GoogleMusicSplashScreen(
-              nextScreen: MainNavigationShell(),
-            ),
-          );
-        },
-      ),
+          ),
+
     );
   }
 }

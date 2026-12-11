@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -83,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       final playerController = context.read<MusicPlayerController>();
       await playerController.initialize();
-      if (!mounted) return;
+      if (!mounted || kIsWeb) return;
       await AppUpdateService.checkAndPrompt(
         context,
         manual: false,
