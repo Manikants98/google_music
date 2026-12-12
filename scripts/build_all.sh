@@ -6,9 +6,8 @@ set -e
 #
 # Features:
 #   1. Automatic Multi-File Version Bumping (pubspec, update service, Android)
-#   2. Release Android APK Compilation (google_music.apk)
-#   3. Release macOS DMG Packaging (google_music.dmg)
-#   4. Beautiful Colored Metrics & Summary Table
+#   2. Release Android APK Compilation (Split APKs)
+#   3. Beautiful Colored Metrics & Summary Table
 #
 # Usage:
 #   ./scripts/build_all.sh                 # Builds with current version
@@ -79,7 +78,7 @@ if [ -n "$INPUT_VERSION" ]; then
 
   FULL_VERSION="${VERSION_NAME}+${BUILD_NUMBER}"
 
-  echo -e "${MAGENTA}${BOLD}⚙️  [1/3] Bumping Project Version to ${FULL_VERSION}...${RESET}"
+  echo -e "${MAGENTA}${BOLD}⚙️  [1/2] Bumping Project Version to ${FULL_VERSION}...${RESET}"
 
   # 1. Update pubspec.yaml
   sedi "s/^version: .*/version: ${FULL_VERSION}/" pubspec.yaml
@@ -119,7 +118,7 @@ else
   FULL_VERSION=$(grep "^version:" pubspec.yaml | head -n 1 | awk '{print $2}')
   VERSION_NAME="${FULL_VERSION%+*}"
   BUILD_NUMBER="${FULL_VERSION#*+}"
-  echo -e "${MAGENTA}${BOLD}ℹ️  [1/3] Using Current Version: ${FULL_VERSION}${RESET}"
+  echo -e "${MAGENTA}${BOLD}ℹ️  [1/2] Using Current Version: ${FULL_VERSION}${RESET}"
   echo -e "   ${DIM}(Tip: Pass version argument to auto-bump, e.g. ./scripts/build_all.sh 1.0.7-beta.4)${RESET}"
 fi
 
@@ -133,9 +132,8 @@ RELEASE_DIR="releases/${RELEASE_TAG}"
 mkdir -p "$RELEASE_DIR"
 
 APK_OUTPUT="${RELEASE_DIR}/google_music.apk"
-DMG_OUTPUT="${RELEASE_DIR}/google_music.dmg"
 
-echo -e "${YELLOW}${BOLD}🤖 [2/3] Building Android Split APKs (arm64-v8a, armeabi-v7a, x86_64)...${RESET}"
+echo -e "${YELLOW}${BOLD}🤖 [2/2] Building Android Split APKs (arm64-v8a, armeabi-v7a, x86_64)...${RESET}"
 flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
 
 APK_DIR="build/app/outputs/flutter-apk"
@@ -160,27 +158,6 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# STEP 3: macOS RELEASE DMG BUILD
-# ------------------------------------------------------------------------------
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  echo -e "${BLUE}${BOLD}🍏 [3/3] Building macOS Release DMG...${RESET}"
-  flutter build macos --release
-
-  MACOS_APP_PATH="build/macos/Build/Products/Release/Google Music.app"
-  if [ -d "$MACOS_APP_PATH" ]; then
-    rm -f "$DMG_OUTPUT" ./google_music.dmg
-    hdiutil create -volname "Google Music" -srcfolder "$MACOS_APP_PATH" -ov -format UDZO "$DMG_OUTPUT" > /dev/null 2>&1
-    DMG_SIZE=$(ls -lh "$DMG_OUTPUT" | awk '{print $5}')
-    echo -e "${GREEN}✓ macOS DMG packaged successfully: ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})\n"
-  else
-    echo -e "${RED}❌ macOS build failed to produce .app bundle.${RESET}"
-    exit 1
-  fi
-else
-  echo -e "${DIM}🍏 [3/3] Skipping macOS DMG build (only available on macOS host)${RESET}\n"
-fi
-
-# ------------------------------------------------------------------------------
 # BUILD SUMMARY & GITHUB RELEASE INSTRUCTIONS
 # ------------------------------------------------------------------------------
 END_TIME=$(date +%s)
@@ -202,13 +179,10 @@ echo -e "${BOLD}Generated Artifacts:${RESET}"
 echo -e "  📦 Android ARM64 : ${BOLD}${APK_ARM64}${RESET} (${SIZE_ARM64})"
 echo -e "  📦 Android ARM32 : ${BOLD}${APK_ARM32}${RESET} (${SIZE_ARM32})"
 echo -e "  📦 Android x86_64: ${BOLD}${APK_X86_64}${RESET} (${SIZE_X86_64})"
-if [ -f "$DMG_OUTPUT" ]; then
-  echo -e "  💿 macOS DMG     : ${BOLD}${DMG_OUTPUT}${RESET} (${DMG_SIZE})"
-fi
 echo ""
 
 # Quick GitHub release tip
 echo -e "${DIM}To publish this release on GitHub, run:${RESET}"
 echo -e "${CYAN}git add . && git commit -m \"chore(release): bump to ${FULL_VERSION}\" && git push origin beta${RESET}"
-echo -e "${CYAN}gh release create ${RELEASE_TAG} ${APK_ARM64} ${APK_ARM32} ${APK_X86_64} ${DMG_OUTPUT} --title \"${RELEASE_TAG}\" --prerelease${RESET}"
+echo -e "${CYAN}gh release create ${RELEASE_TAG} ${APK_ARM64} ${APK_ARM32} ${APK_X86_64} --title \"${RELEASE_TAG}\" --prerelease${RESET}"
 echo "================================================================="
