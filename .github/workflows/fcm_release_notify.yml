@@ -16,15 +16,11 @@ on:
 jobs:
   notify:
     runs-on: ubuntu-latest
-    if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     steps:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-
-      - name: Install firebase-admin
-        run: npm install --no-save firebase-admin
 
       - name: Send FCM Push Notification
         env:
@@ -33,6 +29,11 @@ jobs:
           RELEASE_NAME: ${{ github.event.release.name || inputs.tag }}
           IS_PRERELEASE: ${{ github.event.release.prerelease || inputs.prerelease }}
         run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT secret not configured; skipping FCM push."
+            exit 0
+          fi
+          npm install --no-save firebase-admin
           node <<'EOF'
           const admin = require("firebase-admin");
           const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
