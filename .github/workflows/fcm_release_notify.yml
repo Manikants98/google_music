@@ -1,0 +1,80 @@
+name: Send Firebase Update Notification
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.9-beta.7)"
+        required: true
+      prerelease:
+        description: "Is beta/prerelease?"
+        type: boolean
+        default: true
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install firebase-admin
+        run: npm install --no-save firebase-admin
+
+      - name: Send FCM Push Notification
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RELEASE_NAME: ${{ github.event.release.name || inputs.tag }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease || inputs.prerelease }}
+        run: |
+          node <<'EOF'
+          const admin = require("firebase-admin");
+          const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+          admin.initializeApp({
+            credential: admin.credential.cert(serviceAccount),
+          });
+
+          const rawTag = (process.env.RELEASE_TAG || "").trim();
+          const version = rawTag.replace(/^v/i, "");
+          const isPrerelease = String(process.env.IS_PRERELEASE) === "true";
+          const topic = isPrerelease ? "app_updates_beta" : "app_updates_stable";
+          const title = isPrerelease
+            ? `Google Music Beta ${rawTag} Available`
+            : `Google Music ${rawTag} Update Available`;
+          const body = "Tap to download and install the latest update.";
+
+          admin.messaging().send({
+            topic,
+            notification: {
+              title,
+              body,
+            },
+            data: {
+              type: "app_update",
+              version,
+              title,
+              isPrerelease: String(isPrerelease),
+              click_action: "FLUTTER_NOTIFICATION_CLICK",
+            },
+            android: {
+              priority: "high",
+              notification: {
+                channelId: "google_music_updates",
+                clickAction: "FLUTTER_NOTIFICATION_CLICK",
+              },
+            },
+          })
+          .then((msgId) => {
+            console.log(`Sent FCM update push to topic=${topic} (version=${version}): ${msgId}`);
+          })
+          .catch((err) => {
+            console.error("FCM send failed:", err);
+            process.exit(1);
+          });
+          EOF

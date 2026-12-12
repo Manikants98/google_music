@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
@@ -20,6 +21,7 @@ import 'core/offline/offline_download_service.dart';
 import 'core/playlist/playlist_service.dart';
 import 'core/sync/cloud_sync_service.dart';
 import 'core/theme/app_font.dart';
+import 'core/update/fcm_update_service.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/library/presentation/library_screen.dart';
 import 'features/player/presentation/mini_player.dart';
@@ -93,6 +95,8 @@ Future<void> main() async {
 
   try {
     await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    unawaited(FcmUpdateService.initialize(rootNavigatorKey));
   } catch (e) {
     debugPrint('[main] Firebase initialization error: $e');
   }

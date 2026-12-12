@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_update_dialog.dart';
 import 'app_update_info.dart';
+import 'fcm_update_service.dart';
 
 /// Service managing Over-The-Air (OTA) in-app updates sourced from GitHub Releases.
 class AppUpdateService {
@@ -74,6 +75,7 @@ class AppUpdateService {
     final prefs = await _readPrefs();
     prefs[_notifEnabledKey] = enabled;
     await _writePrefs(prefs);
+    unawaited(FcmUpdateService.syncTopicSubscriptions(enabled: enabled));
   }
 
   /// Returns the timestamp of the last completed update check, if available.
@@ -113,8 +115,10 @@ class AppUpdateService {
     } catch (_) {}
   }
 
-  /// Syncs the beta channel preference to Android native background update checks.
+  /// Syncs the beta channel preference to Android native background update checks
+  /// and Firebase Cloud Messaging update topic subscriptions.
   static Future<void> syncPreferences({required bool includeBeta}) async {
+    unawaited(FcmUpdateService.syncTopicSubscriptions(includeBeta: includeBeta));
     if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod<void>(
