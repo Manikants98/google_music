@@ -28,7 +28,6 @@ import 'audio_quality.dart';
 import 'audio_route_service.dart';
 import 'local_audio_proxy.dart';
 import 'music_audio_handler.dart';
-import 'po_token_service.dart';
 import 'stream_extractor.dart';
 import 'web_yt_player.dart';
 
@@ -268,7 +267,13 @@ class MusicPlayerController extends ChangeNotifier {
   List<double> _eqBandGains = List<double>.filled(5, 0.0);
 
   /// Center frequencies in Hz for each equalizer band.
-  List<double> _eqBandFrequenciesHz = const <double>[60, 230, 910, 3600, 14000];
+  List<double> _eqBandFrequenciesHz = const <double>[
+    60,
+    230,
+    910,
+    3600,
+    14000,
+  ];
 
   /// Minimum supported EQ band gain in decibels.
   double _eqMinDb = -15.0;
@@ -343,12 +348,6 @@ class MusicPlayerController extends ChangeNotifier {
     _initOfflineServiceCallbacks();
     this.offlineService.addListener(notifyListeners);
     this.playlistService.addListener(notifyListeners);
-    if (!kIsWeb &&
-        (Platform.isIOS || Platform.isMacOS) &&
-        !Platform.environment.containsKey('FLUTTER_TEST')) {
-      unawaited(_audioProxy.warmUp());
-    }
-    PoTokenService.instance.warmUp();
     unawaited(initialize());
   }
 
@@ -789,9 +788,7 @@ class MusicPlayerController extends ChangeNotifier {
       try {
         final active = _isEqualizerEnabled && _loudnessBoostDb > 0.05;
         await loudness.setEnabled(active);
-        await loudness.setTargetGain(
-          _isEqualizerEnabled ? _loudnessBoostDb : 0,
-        );
+        await loudness.setTargetGain(_isEqualizerEnabled ? _loudnessBoostDb : 0);
       } catch (_) {}
     }
   }
@@ -956,9 +953,7 @@ class MusicPlayerController extends ChangeNotifier {
 
         if (_status == PlayerStatus.loading) {
           if (state.processingState == ja.ProcessingState.ready) {
-            _status = state.playing
-                ? PlayerStatus.playing
-                : PlayerStatus.paused;
+            _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
             _syncAudioNotification();
             notifyListeners();
           } else if (state.processingState == ja.ProcessingState.idle &&
@@ -983,9 +978,7 @@ class MusicPlayerController extends ChangeNotifier {
             _status = PlayerStatus.loading;
             break;
           case ja.ProcessingState.ready:
-            _status = state.playing
-                ? PlayerStatus.playing
-                : PlayerStatus.paused;
+            _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
             break;
           case ja.ProcessingState.completed:
             _onTrackCompleted();
@@ -1001,8 +994,7 @@ class MusicPlayerController extends ChangeNotifier {
         if (!identical(player, _activePlayer)) return;
         _position = pos;
         positionNotifier.value = pos;
-        if (_duration == Duration.zero &&
-            _currentSong?.parsedDuration != null) {
+        if (_duration == Duration.zero && _currentSong?.parsedDuration != null) {
           _duration = _currentSong!.parsedDuration!;
         }
         if (_currentSong != null) {
@@ -1293,31 +1285,19 @@ class MusicPlayerController extends ChangeNotifier {
     }
 
     try {
-      // Kick off stream URL extraction immediately so network resolution
-      // overlaps with player stop/reset teardown.
-      final bool needsExtraction =
-          !offlineService.isDownloaded(song.id) &&
-          (song.audioStreamUrl == null || song.audioStreamUrl!.isEmpty);
-      final Future<List<String>>? candidatesFuture = needsExtraction
-          ? _extractor.getCandidateStreamUrls(song.id)
-          : null;
-
       await _cancelCrossfade(stopFadingOut: true, clearPreload: true);
-      await Future.wait<void>(<Future<void>>[
-        _player.stop().then((_) => _player.setVolume(1.0)),
-        if (_standbyPlayer.playing || _standbyPlayer.audioSource != null)
-          _standbyPlayer
-              .stop()
-              .then((_) => _standbyPlayer.setVolume(1.0))
-              .catchError((_) {}),
-      ]);
+      await _player.stop();
+      await _player.setVolume(1.0);
+      if (_standbyPlayer.playing || _standbyPlayer.audioSource != null) {
+        await _standbyPlayer.stop().catchError((_) {});
+        await _standbyPlayer.setVolume(1.0).catchError((_) {});
+      }
 
       final loaded = await _loadTrackIntoPlayer(
         targetPlayer: _player,
         song: song,
         isCancelled: () => currentSession != _sessionToken,
         initialPosition: initialPosition,
-        prefetchedCandidatesFuture: candidatesFuture,
       );
 
       if (currentSession != _sessionToken) {
@@ -1367,14 +1347,8 @@ class MusicPlayerController extends ChangeNotifier {
     }
     if (client == 'IOS') {
       return const <String, String>{
-        'User-Agent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
-      };
-    }
-    if (client == 'MWEB') {
-      return const <String, String>{
         'User-Agent':
-            'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-        'Referer': 'https://m.youtube.com/',
+            'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
       };
     }
     return const <String, String>{
@@ -1394,7 +1368,10 @@ class MusicPlayerController extends ChangeNotifier {
       );
       return ja.AudioSource.uri(proxyUri);
     }
-    return ja.AudioSource.uri(Uri.parse(streamUrl), headers: upstreamHeaders);
+    return ja.AudioSource.uri(
+      Uri.parse(streamUrl),
+      headers: upstreamHeaders,
+    );
   }
 
   /// Resolves and loads offline or streaming audio for [song] into [targetPlayer].
@@ -1403,7 +1380,6 @@ class MusicPlayerController extends ChangeNotifier {
     required SongModel song,
     required bool Function() isCancelled,
     Duration? initialPosition,
-    Future<List<String>>? prefetchedCandidatesFuture,
   }) async {
     Object? lastError;
 
@@ -1427,11 +1403,10 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
 
-    List<String> candidates =
-        (song.audioStreamUrl != null && song.audioStreamUrl!.isNotEmpty)
+    List<String> candidates = (song.audioStreamUrl != null &&
+            song.audioStreamUrl!.isNotEmpty)
         ? <String>[song.audioStreamUrl!]
-        : await (prefetchedCandidatesFuture ??
-              _extractor.getCandidateStreamUrls(song.id));
+        : await _extractor.getCandidateStreamUrls(song.id);
 
     if (isCancelled()) return false;
 
@@ -1693,40 +1668,41 @@ class MusicPlayerController extends ChangeNotifier {
     int step = 0;
 
     _crossfadeTimer?.cancel();
-    _crossfadeTimer = Timer.periodic(const Duration(milliseconds: tickMs), (
-      Timer timer,
-    ) async {
-      if (!_isCrossfading || !identical(_activePlayer, incomingPlayer)) {
-        timer.cancel();
-        return;
-      }
+    _crossfadeTimer = Timer.periodic(
+      const Duration(milliseconds: tickMs),
+      (Timer timer) async {
+        if (!_isCrossfading || !identical(_activePlayer, incomingPlayer)) {
+          timer.cancel();
+          return;
+        }
 
-      if (_status == PlayerStatus.paused && !incomingPlayer.playing) {
-        return;
-      }
+        if (_status == PlayerStatus.paused && !incomingPlayer.playing) {
+          return;
+        }
 
-      step++;
-      final double t = (step / totalSteps).clamp(0.0, 1.0);
+        step++;
+        final double t = (step / totalSteps).clamp(0.0, 1.0);
 
-      /// Equal-power cosine/sine curve prevents midpoint loudness dip.
-      final double outVol = cos(t * pi / 2);
-      final double inVol = sin(t * pi / 2);
+        /// Equal-power cosine/sine curve prevents midpoint loudness dip.
+        final double outVol = cos(t * pi / 2);
+        final double inVol = sin(t * pi / 2);
 
-      unawaited(outgoingPlayer.setVolume(outVol));
-      unawaited(incomingPlayer.setVolume(inVol));
+        unawaited(outgoingPlayer.setVolume(outVol));
+        unawaited(incomingPlayer.setVolume(inVol));
 
-      if (t >= 1.0) {
-        timer.cancel();
-        _isCrossfading = false;
-        _fadingOutPlayer = null;
-        await incomingPlayer.setVolume(1.0);
-        await outgoingPlayer.stop();
-        await outgoingPlayer.setVolume(1.0);
-        unawaited(ensureAutoplayQueue());
-        _prefetchUpcomingStreams();
-        unawaited(_preloadNextOnStandby());
-      }
-    });
+        if (t >= 1.0) {
+          timer.cancel();
+          _isCrossfading = false;
+          _fadingOutPlayer = null;
+          await incomingPlayer.setVolume(1.0);
+          await outgoingPlayer.stop();
+          await outgoingPlayer.setVolume(1.0);
+          unawaited(ensureAutoplayQueue());
+          _prefetchUpcomingStreams();
+          unawaited(_preloadNextOnStandby());
+        }
+      },
+    );
   }
 
   /// Cancels any pending preload or active crossfade transition cleanly.
@@ -2241,9 +2217,7 @@ class MusicPlayerController extends ChangeNotifier {
       final paletteList = <Color>[];
       void addValidColor(Color? c) {
         if (c != null &&
-            !paletteList.any(
-              (existing) => existing.toARGB32() == c.toARGB32(),
-            )) {
+            !paletteList.any((existing) => existing.toARGB32() == c.toARGB32())) {
           paletteList.add(c);
         }
       }
@@ -2507,10 +2481,10 @@ class MusicPlayerController extends ChangeNotifier {
           if (item is Map<String, dynamic>) {
             final song = SongModel.fromMap(item);
             _pausedByInterruption = false;
-            if (_retriedSongId != song.id) {
-              _retriedSongId = null;
-            }
-            song.isLiked = isSongLiked(song.id);
+    if (_retriedSongId != song.id) {
+      _retriedSongId = null;
+    }
+    song.isLiked = isSongLiked(song.id);
             _history.add(song);
           }
         }
@@ -2544,10 +2518,10 @@ class MusicPlayerController extends ChangeNotifier {
           if (item is Map<String, dynamic>) {
             final song = SongModel.fromMap(item);
             _pausedByInterruption = false;
-            if (_retriedSongId != song.id) {
-              _retriedSongId = null;
-            }
-            song.isLiked = isSongLiked(song.id);
+    if (_retriedSongId != song.id) {
+      _retriedSongId = null;
+    }
+    song.isLiked = isSongLiked(song.id);
             _recentSearches.add(song);
           }
         }
@@ -2561,10 +2535,8 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> _persistRecentSearches() async {
     final file = _recentSearchesFile;
     if (file == null) return;
-    final list = _recentSearches
-        .take(30)
-        .map((SongModel s) => s.toMap())
-        .toList();
+    final list =
+        _recentSearches.take(30).map((SongModel s) => s.toMap()).toList();
     await _writeJsonAtomically(file, list);
   }
 
@@ -2924,7 +2896,9 @@ class MusicPlayerController extends ChangeNotifier {
   /// Merges [cloudSongs] into the local listening history without duplicating
   /// existing entries by [SongModel.id], capped at 150 items.
   Future<bool> mergeCloudHistory(List<SongModel> cloudSongs) async {
-    final Set<String> existingIds = _history.map((SongModel s) => s.id).toSet();
+    final Set<String> existingIds = _history
+        .map((SongModel s) => s.id)
+        .toSet();
     final List<SongModel> missing = cloudSongs
         .where((SongModel s) => !existingIds.contains(s.id))
         .toList();

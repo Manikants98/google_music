@@ -7,8 +7,7 @@ import 'package:http/http.dart' as http;
 /// byte-range chunks so Apple's `AVPlayer` avoids CDN HTTP 403 rejections
 /// triggered by `HEAD` or large (>1 MB) single-range requests.
 class LocalAudioProxy {
-  static const int _initialChunkBytes = 256 * 1024;
-  static const int _subsequentChunkBytes = 512 * 1024;
+  static const int _chunkSizeBytes = 512 * 1024;
   static const int _maxEntries = 32;
 
   final http.Client _httpClient = http.Client();
@@ -16,11 +15,6 @@ class LocalAudioProxy {
   HttpServer? _server;
   Future<HttpServer>? _starting;
   int _nextId = 0;
-
-  /// Pre-binds the loopback HTTP server so the first song tap has zero bind delay.
-  Future<void> warmUp() async {
-    await _ensureStarted();
-  }
 
   /// Registers [upstreamUrl] with optional [headers] and returns a local
   /// `http://127.0.0.1:<port>/audio/<id>` URI for `AVPlayer`.
@@ -96,10 +90,10 @@ class LocalAudioProxy {
       }
 
       final firstEnd = requestedEnd != null
-          ? (requestedEnd - start + 1 > _initialChunkBytes
-                ? start + _initialChunkBytes - 1
+          ? (requestedEnd - start + 1 > _chunkSizeBytes
+                ? start + _chunkSizeBytes - 1
                 : requestedEnd)
-          : (start + _initialChunkBytes - 1);
+          : (start + _chunkSizeBytes - 1);
 
       final firstRes = await _sendRangeRequest(
         target,
@@ -152,36 +146,21 @@ class LocalAudioProxy {
         );
       }
 
-      var cursor = firstEnd + 1;
-      Future<http.StreamedResponse>? nextFuture;
-      if (!clientAborted && cursor <= resolvedEnd) {
-        final nextEnd = (resolvedEnd - cursor + 1 > _subsequentChunkBytes)
-            ? cursor + _subsequentChunkBytes - 1
-            : resolvedEnd;
-        nextFuture = _sendRangeRequest(target, start: cursor, end: nextEnd);
-      }
-
       await for (final chunk in firstRes.stream) {
         if (clientAborted) break;
         req.response.add(chunk);
       }
 
-      while (!clientAborted && cursor <= resolvedEnd && nextFuture != null) {
-        final currentEnd = (resolvedEnd - cursor + 1 > _subsequentChunkBytes)
-            ? cursor + _subsequentChunkBytes - 1
+      var cursor = firstEnd + 1;
+      while (!clientAborted && cursor <= resolvedEnd) {
+        final nextEnd = (resolvedEnd - cursor + 1 > _chunkSizeBytes)
+            ? cursor + _chunkSizeBytes - 1
             : resolvedEnd;
-        final nextRes = await nextFuture;
-        cursor = currentEnd + 1;
-
-        if (!clientAborted && cursor <= resolvedEnd) {
-          final upcomingEnd = (resolvedEnd - cursor + 1 > _subsequentChunkBytes)
-              ? cursor + _subsequentChunkBytes - 1
-              : resolvedEnd;
-          nextFuture = _sendRangeRequest(target, start: cursor, end: upcomingEnd);
-        } else {
-          nextFuture = null;
-        }
-
+        final nextRes = await _sendRangeRequest(
+          target,
+          start: cursor,
+          end: nextEnd,
+        );
         if (nextRes.statusCode != 200 && nextRes.statusCode != 206) {
           await nextRes.stream.drain<void>().catchError((_) {});
           break;
@@ -190,6 +169,7 @@ class LocalAudioProxy {
           if (clientAborted) break;
           req.response.add(chunk);
         }
+        cursor = nextEnd + 1;
       }
 
       await req.response.close().catchError((_) {});

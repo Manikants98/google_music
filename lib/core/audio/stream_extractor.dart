@@ -1,15 +1,12 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:youtube_explode_dart/js_challenge.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'audio_quality.dart';
-import 'po_token_service.dart';
 
 class _WebYoutubeProxyClient extends http.BaseClient {
   final http.Client _inner = http.Client();
@@ -124,10 +121,6 @@ class AudioStreamExtractor {
   final Map<String, Future<List<String>>> _inFlight =
       <String, Future<List<String>>>{};
 
-  String? _cachedPlayerJsUrl;
-  int? _cachedSts;
-  DateTime _playerMetaFetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
-
   /// Clears in-memory stream URL cache and extracted manifests.
   void clearCache() {
     _cache.clear();
@@ -222,23 +215,9 @@ class AudioStreamExtractor {
 
   /// Internal tiered manifest extraction pipeline.
   Future<List<String>> _extractCandidatesInternal(String videoId) async {
-    unawaited(_refreshNetworkCondition());
+    await _refreshNetworkCondition();
     final sw = Stopwatch()..start();
     final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
-
-    /// Tier 0: MWEB with WebView BotGuard PO Token + EJS challenge solver.
-    /// Plays full tracks past 1 MB without GVS 403 restrictions.
-    if (!kIsWeb && (Platform.isIOS || Platform.isAndroid)) {
-      final mwebCandidates = await _fetchMwebWithPoToken(videoId);
-      if (mwebCandidates.isNotEmpty) {
-        _lastExtractionMs = sw.elapsedMilliseconds;
-        _cache[videoId] = StreamCacheEntry(
-          candidateUrls: mwebCandidates,
-          extractedAt: DateTime.now(),
-        );
-        return mwebCandidates;
-      }
-    }
 
     /// Tier 1: Direct Innertube /youtubei/v1/player (IOS / ANDROID_SDKless).
     /// Bypasses youtube_explode_dart's HEAD pre-check without User-Agent that
@@ -256,7 +235,7 @@ class AudioStreamExtractor {
       final candidates = await _fetchInnertubeCandidates(
         videoId,
         ytClient,
-        timeout: const Duration(seconds: 4),
+        timeout: const Duration(seconds: 6),
       );
       if (candidates.isNotEmpty) {
         _lastExtractionMs = sw.elapsedMilliseconds;
@@ -390,233 +369,6 @@ class AudioStreamExtractor {
           if (url == null || url.isEmpty) continue;
           final bitrate = (item['bitrate'] as num?)?.toInt() ?? 0;
           muxedStreams.add(_StreamCandidate(url: url, bitrate: bitrate));
-        }
-      }
-
-      return _rankCandidateUrls(
-        aacStreams: aacStreams,
-        opusStreams: opusStreams,
-        muxedStreams: muxedStreams,
-      );
-    } catch (_) {
-      return <String>[];
-    }
-  }
-
-  /// Ensures cached `base.js` URL and `signatureTimestamp` (`STS`) for MWEB.
-  Future<(String, int)?> _ensurePlayerMeta(String videoId) async {
-    if (_cachedPlayerJsUrl != null &&
-        _cachedSts != null &&
-        DateTime.now().difference(_playerMetaFetchedAt).inHours < 6) {
-      return (_cachedPlayerJsUrl!, _cachedSts!);
-    }
-    try {
-      const mwebUa =
-          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-      final pageRes = await _directHttp
-          .get(
-            Uri.parse('https://www.youtube.com/embed/$videoId'),
-            headers: <String, String>{'User-Agent': mwebUa},
-          )
-          .timeout(const Duration(seconds: 5));
-      if (pageRes.statusCode != 200) return null;
-
-      final jsMatch = RegExp(r'"jsUrl":"([^"]+)"').firstMatch(pageRes.body);
-      if (jsMatch == null) return null;
-      final jsUrl = 'https://www.youtube.com${jsMatch.group(1)!}';
-
-      int? sts;
-      final stsMatch = RegExp(r'"STS":(\d+)').firstMatch(pageRes.body);
-      if (stsMatch != null) {
-        sts = int.tryParse(stsMatch.group(1)!);
-      }
-      if (sts == null) {
-        final jsRes = await _directHttp
-            .get(Uri.parse(jsUrl))
-            .timeout(const Duration(seconds: 5));
-        final sigMatch = RegExp(r'signatureTimestamp:(\d+)').firstMatch(jsRes.body);
-        if (sigMatch != null) {
-          sts = int.tryParse(sigMatch.group(1)!);
-        }
-      }
-      if (sts == null) return null;
-
-      _cachedPlayerJsUrl = jsUrl;
-      _cachedSts = sts;
-      _playerMetaFetchedAt = DateTime.now();
-      return (jsUrl, sts);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Extracts stream URLs using `MWEB` + BotGuard PO Token + WebView EJS solver.
-  Future<List<String>> _fetchMwebWithPoToken(String videoId) async {
-    try {
-      final session = await PoTokenService.instance.getSession(
-        timeout: const Duration(seconds: 6),
-      );
-      if (session == null || session.poToken.isEmpty) return <String>[];
-
-      final meta = await _ensurePlayerMeta(videoId);
-      if (meta == null) return <String>[];
-      final (playerUrl, sts) = meta;
-
-      const mwebUa =
-          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-      final payload = <String, dynamic>{
-        'context': <String, dynamic>{
-          'client': <String, dynamic>{
-            'clientName': 'MWEB',
-            'clientVersion': '2.20250310.01.00',
-            'hl': 'en',
-            'gl': 'US',
-            'timeZone': 'UTC',
-            'utcOffsetMinutes': 0,
-            if (session.visitorData.isNotEmpty)
-              'visitorData': session.visitorData,
-          },
-        },
-        'videoId': videoId,
-        'playbackContext': <String, dynamic>{
-          'contentPlaybackContext': <String, dynamic>{
-            'signatureTimestamp': sts,
-          },
-        },
-        'serviceIntegrityDimensions': <String, dynamic>{
-          'poToken': session.poToken,
-        },
-        'contentCheckOk': true,
-        'racyCheckOk': true,
-      };
-
-      final headers = <String, String>{
-        'Content-Type': 'application/json',
-        'User-Agent': mwebUa,
-        if (session.visitorData.isNotEmpty)
-          'X-Goog-Visitor-Id': session.visitorData,
-      };
-
-      final response = await _directHttp
-          .post(
-            Uri.parse('https://www.youtube.com/youtubei/v1/player?prettyPrint=false'),
-            headers: headers,
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 5));
-      if (response.statusCode != 200) return <String>[];
-
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) return <String>[];
-      final streamingData = decoded['streamingData'];
-      if (streamingData is! Map<String, dynamic>) return <String>[];
-
-      final rawItems = <({Map<String, dynamic> item, bool isMuxed})>[];
-      final adaptive = streamingData['adaptiveFormats'];
-      if (adaptive is List) {
-        for (final item in adaptive) {
-          if (item is Map<String, dynamic>) {
-            final mime = (item['mimeType'] as String? ?? '').toLowerCase();
-            if (mime.startsWith('audio/')) {
-              rawItems.add((item: item, isMuxed: false));
-            }
-          }
-        }
-      }
-      final formats = streamingData['formats'];
-      if (formats is List) {
-        for (final item in formats) {
-          if (item is Map<String, dynamic>) {
-            rawItems.add((item: item, isMuxed: true));
-          }
-        }
-      }
-      if (rawItems.isEmpty) return <String>[];
-
-      // Collect sig and n challenges across formats for bulk WebView solving.
-      final sigSet = <String>{};
-      final nSet = <String>{};
-      final parsedItems = <({
-        Uri uri,
-        String? sig,
-        String sp,
-        String? n,
-        String mime,
-        int bitrate,
-        bool isMuxed,
-      })>[];
-
-      for (final entry in rawItems) {
-        final item = entry.item;
-        Uri? uri;
-        String? sig;
-        var sp = 'sig';
-        final rawUrl = item['url'] as String?;
-        final cipher = item['signatureCipher'] as String?;
-        if (rawUrl != null && rawUrl.isNotEmpty) {
-          uri = Uri.tryParse(rawUrl);
-        } else if (cipher != null && cipher.isNotEmpty) {
-          final params = Uri.splitQueryString(cipher);
-          final baseUrl = params['url'];
-          if (baseUrl != null && baseUrl.isNotEmpty) {
-            uri = Uri.tryParse(baseUrl);
-            sig = params['s'];
-            sp = params['sp'] ?? 'sig';
-          }
-        }
-        if (uri == null) continue;
-        final n = uri.queryParameters['n'];
-        if (sig != null && sig.isNotEmpty) sigSet.add(sig);
-        if (n != null && n.isNotEmpty) nSet.add(n);
-        parsedItems.add((
-          uri: uri,
-          sig: sig,
-          sp: sp,
-          n: n,
-          mime: (item['mimeType'] as String? ?? '').toLowerCase(),
-          bitrate: (item['bitrate'] as num?)?.toInt() ?? 0,
-          isMuxed: entry.isMuxed,
-        ));
-      }
-      if (parsedItems.isEmpty) return <String>[];
-
-      final challengeRequests = <JSChallengeType, List<String>>{
-        if (sigSet.isNotEmpty) JSChallengeType.sig: sigSet.toList(),
-        if (nSet.isNotEmpty) JSChallengeType.n: nSet.toList(),
-      };
-      final solved = challengeRequests.isNotEmpty
-          ? await PoTokenService.instance.ejsSolver.solveBulk(
-              playerUrl,
-              challengeRequests,
-            )
-          : const <String, String?>{};
-
-      final aacStreams = <_StreamCandidate>[];
-      final opusStreams = <_StreamCandidate>[];
-      final muxedStreams = <_StreamCandidate>[];
-
-      for (final p in parsedItems) {
-        final qp = Map<String, String>.from(p.uri.queryParameters);
-        if (p.sig != null) {
-          final decodedSig = solved[p.sig];
-          if (decodedSig == null || decodedSig.isEmpty) continue;
-          qp[p.sp] = decodedSig;
-        }
-        if (p.n != null) {
-          final decodedN = solved[p.n];
-          if (decodedN != null && decodedN.isNotEmpty) {
-            qp['n'] = decodedN;
-          }
-        }
-        qp.putIfAbsent('pot', () => session.poToken);
-        final finalUrl = p.uri.replace(queryParameters: qp).toString();
-        final candidate = _StreamCandidate(url: finalUrl, bitrate: p.bitrate);
-        if (p.isMuxed) {
-          muxedStreams.add(candidate);
-        } else if (p.mime.contains('audio/mp4')) {
-          aacStreams.add(candidate);
-        } else {
-          opusStreams.add(candidate);
         }
       }
 
