@@ -4,7 +4,6 @@ import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
@@ -21,7 +20,6 @@ import 'core/offline/offline_download_service.dart';
 import 'core/playlist/playlist_service.dart';
 import 'core/sync/cloud_sync_service.dart';
 import 'core/theme/app_font.dart';
-import 'firebase_options.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/library/presentation/library_screen.dart';
 import 'features/player/presentation/mini_player.dart';
@@ -94,25 +92,7 @@ Future<void> main() async {
   );
 
   try {
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: kIsWeb
-            ? const FirebaseOptions(
-                apiKey: 'AIzaSyD7e2HEYbU3GmbVc8yqQdyUjUa83D5-aHk',
-                appId: '1:143651174318:web:3aabb75aae7876a939fa3f',
-                messagingSenderId: '143651174318',
-                projectId: 'mkx-music-app-2026',
-                authDomain: 'mkx-music-app-2026.firebaseapp.com',
-                storageBucket: 'mkx-music-app-2026.firebasestorage.app',
-                measurementId: 'G-62FZZPJHLZ',
-              )
-            : DefaultFirebaseOptions.currentPlatform,
-      );
-    }
-  } on UnsupportedError catch (e) {
-    debugPrint('[main] Firebase not configured on this platform: $e');
-  } on FirebaseException catch (e) {
-    debugPrint('[main] Firebase disabled (${e.code}): ${e.message ?? ''}');
+    await Firebase.initializeApp();
   } catch (e) {
     debugPrint('[main] Firebase initialization error: $e');
   }
@@ -133,8 +113,7 @@ Future<void> main() async {
   );
   await playerController.initialize();
   CloudSyncService.instance.attachController(playerController);
-  if (Firebase.apps.isNotEmpty &&
-      GoogleAuthService.instance.firebaseUid != null) {
+  if (GoogleAuthService.instance.firebaseUid != null) {
     unawaited(CloudSyncService.instance.syncNow(playerController));
   }
 
@@ -279,8 +258,8 @@ class GoogleMusicApp extends StatelessWidget {
               );
 
               final Color dynamicLightCardLow = Color.alphaBlend(
-                themeProps.accent.withValues(alpha: 0.06),
-                const Color(0xFFF3F4F8),
+                themeProps.accent.withValues(alpha: 0.03),
+                const Color(0xFFF4F5F9),
               );
 
               final Color dynamicLightCardMid = Color.alphaBlend(
@@ -421,7 +400,6 @@ class GoogleMusicApp extends StatelessWidget {
               );
             },
           ),
-
     );
   }
 }

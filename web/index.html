@@ -18,18 +18,18 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Google Music — Stream & Sync Your Music">
+  <meta name="description" content="A new Flutter project.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="Google Music">
+  <meta name="apple-mobile-web-app-title" content="google_music">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>Google Music</title>
+  <title>google_music</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -41,99 +41,6 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <div id="gm-yt-player" style="position:fixed;width:2px;height:2px;opacity:0.01;pointer-events:none;left:-9999px;top:-9999px;"></div>
-  <script src="https://www.youtube.com/iframe_api"></script>
-  <script>
-    (function () {
-      var player = null;
-      var ready = false;
-      var pendingVideoId = null;
-      var pendingStartSec = 0;
-      var lastState = -1;
-      var lastError = 0;
-
-      function ensurePlayer() {
-        if (player || !window.YT || !window.YT.Player) return;
-        player = new window.YT.Player('gm-yt-player', {
-          width: '2',
-          height: '2',
-          playerVars: {
-            autoplay: 1,
-            controls: 0,
-            playsinline: 1,
-            rel: 0,
-            enablejsapi: 1,
-            origin: window.location.origin
-          },
-          events: {
-            onReady: function () {
-              ready = true;
-              if (pendingVideoId) {
-                var id = pendingVideoId;
-                var start = pendingStartSec;
-                pendingVideoId = null;
-                pendingStartSec = 0;
-                player.loadVideoById({ videoId: id, startSeconds: start });
-                player.playVideo();
-              }
-            },
-            onStateChange: function (e) {
-              lastState = e.data;
-              if (e.data === 1) lastError = 0;
-            },
-            onError: function (e) {
-              lastError = e.data || 1;
-            }
-          }
-        });
-      }
-
-      window.onYouTubeIframeAPIReady = function () {
-        ensurePlayer();
-      };
-
-      window.gmYtPlayer = {
-        load: function (videoId, startSec) {
-          lastError = 0;
-          lastState = 3;
-          ensurePlayer();
-          if (player && ready && player.loadVideoById) {
-            player.loadVideoById({ videoId: videoId, startSeconds: startSec || 0 });
-            player.playVideo();
-          } else {
-            pendingVideoId = videoId;
-            pendingStartSec = startSec || 0;
-          }
-        },
-        play: function () {
-          if (player && ready && player.playVideo) player.playVideo();
-        },
-        pause: function () {
-          if (player && ready && player.pauseVideo) player.pauseVideo();
-        },
-        stop: function () {
-          pendingVideoId = null;
-          lastState = -1;
-          if (player && ready && player.stopVideo) player.stopVideo();
-        },
-        seekTo: function (seconds) {
-          if (player && ready && player.seekTo) player.seekTo(seconds, true);
-        },
-        getSnapshot: function () {
-          var posMs = 0;
-          var durMs = 0;
-          if (player && ready && player.getCurrentTime && player.getDuration) {
-            posMs = Math.max(0, Math.round((player.getCurrentTime() || 0) * 1000));
-            durMs = Math.max(0, Math.round((player.getDuration() || 0) * 1000));
-            if (player.getPlayerState) {
-              lastState = player.getPlayerState();
-            }
-          }
-          return String(lastState) + '|' + String(posMs) + '|' + String(durMs) + '|' + String(lastError);
-        }
-      };
-    })();
-  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

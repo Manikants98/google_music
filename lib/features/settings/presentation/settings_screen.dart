@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -9,7 +6,6 @@ import '../../../core/audio/audio_quality.dart';
 import '../../../core/audio/music_player_controller.dart';
 import '../../../core/auth/google_account_sheet.dart';
 import '../../../core/auth/google_auth_service.dart';
-import '../../../core/sync/cloud_sync_service.dart';
 import '../../../core/theme/app_font.dart';
 import '../../../core/update/app_update_screen.dart';
 import '../../../core/update/app_update_service.dart';
@@ -212,14 +208,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           : () async {
                               M3EHaptics.trigger(M3EHapticFeedback.light);
                               final success = await auth.signIn();
-                              if (success) {
-                                unawaited(
-                                  CloudSyncService.instance.syncNow(
-                                    controller,
-                                    preferCloud: true,
-                                  ),
-                                );
-                              }
                               if (!context.mounted) return;
                               if (success) {
                                 _showDynamicSnackBar(
@@ -354,91 +342,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
             colorScheme: colorScheme,
             theme: theme,
             items: <_SettingsItem>[
-              if (!kIsWeb) ...< _SettingsItem>[
-                _SettingsItem(
-                  icon: Icons.graphic_eq_rounded,
-                  title: 'Audio Quality',
-                  subtitle: controller.audioQuality.label,
-                  onTap: () => _showAudioQualityModal(context, controller),
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      controller.audioQuality.badge,
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
-                        letterSpacing: 0.5,
-                      ),
+              _SettingsItem(
+                icon: Icons.graphic_eq_rounded,
+                title: 'Audio Quality',
+                subtitle: controller.audioQuality.label,
+                onTap: () => _showAudioQualityModal(context, controller),
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    controller.audioQuality.badge,
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ),
-                _SettingsItem(
-                  icon: Icons.compare_arrows_rounded,
-                  title: 'Crossfade',
-                  subtitle: controller.crossfadeSeconds == 0
-                      ? 'Off'
-                      : '${controller.crossfadeSeconds}s • Equal-power transition',
-                  onTap: () => _showCrossfadeModal(context, controller),
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      controller.crossfadeSeconds == 0
-                          ? 'OFF'
-                          : '${controller.crossfadeSeconds}S',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
-                        letterSpacing: 0.5,
-                      ),
+              ),
+              _SettingsItem(
+                icon: Icons.compare_arrows_rounded,
+                title: 'Crossfade',
+                subtitle: controller.crossfadeSeconds == 0
+                    ? 'Off'
+                    : '${controller.crossfadeSeconds}s • Equal-power transition',
+                onTap: () => _showCrossfadeModal(context, controller),
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    controller.crossfadeSeconds == 0
+                        ? 'OFF'
+                        : '${controller.crossfadeSeconds}S',
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ),
-                _SettingsItem(
-                  icon: Icons.equalizer_rounded,
-                  title: 'Equalizer',
-                  subtitle: controller.isEqualizerEnabled
-                      ? '${controller.eqPreset.label} • ${controller.loudnessBoostDb > 0.05 ? '+${controller.loudnessBoostDb.toStringAsFixed(1)} dB Boost' : 'Active'}'
-                      : '5-band EQ presets & loudness boost',
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      controller.isEqualizerEnabled
-                          ? controller.eqPreset.label.toUpperCase()
-                          : 'OFF',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
-                        letterSpacing: 0.5,
-                      ),
+              ),
+              _SettingsItem(
+                icon: Icons.equalizer_rounded,
+                title: 'Equalizer',
+                subtitle: controller.isEqualizerEnabled
+                    ? '${controller.eqPreset.label} • ${controller.loudnessBoostDb > 0.05 ? '+${controller.loudnessBoostDb.toStringAsFixed(1)} dB Boost' : 'Active'}'
+                    : '5-band EQ presets & loudness boost',
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    controller.isEqualizerEnabled
+                        ? controller.eqPreset.label.toUpperCase()
+                        : 'OFF',
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      letterSpacing: 0.5,
                     ),
                   ),
-                  onTap: () => EqualizerSheet.show(context),
                 ),
-              ],
+                onTap: () => EqualizerSheet.show(context),
+              ),
               _SettingsItem(
                 icon: Icons.bedtime_outlined,
                 title: 'Sleep Timer',
@@ -498,14 +484,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Frees temporary stream memory',
                 onTap: () => _confirmClearCache(context, controller),
               ),
-              if (!kIsWeb)
-                _SettingsItem(
-                  icon: Icons.download_for_offline_rounded,
-                  title: 'Clear Downloads',
-                  subtitle:
-                      '${controller.downloadedSongs.length} songs saved (${controller.offlineService.formattedStorageUsed})',
-                  onTap: () => _confirmClearDownloads(context, controller),
-                ),
+              _SettingsItem(
+                icon: Icons.download_for_offline_rounded,
+                title: 'Clear Downloads',
+                subtitle:
+                    '${controller.downloadedSongs.length} songs saved (${controller.offlineService.formattedStorageUsed})',
+                onTap: () => _confirmClearDownloads(context, controller),
+              ),
             ],
           ),
           _buildSettingsGroup(
@@ -522,15 +507,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Designed & Crafted by Mani Kant Sharma',
                 onTap: () => AboutScreen.show(context),
               ),
-              if (!kIsWeb)
-                _SettingsItem(
-                  icon: Icons.system_update_rounded,
-                  title: 'Updates',
-                  subtitle: controller.isBetaChannelEnabled
-                      ? 'Current: v${AppUpdateService.currentAppVersion} • Beta Channel'
-                      : 'Current version: v${AppUpdateService.currentAppVersion}',
-                  onTap: () => AppUpdateScreen.show(context),
-                ),
+              _SettingsItem(
+                icon: Icons.system_update_rounded,
+                title: 'Updates',
+                subtitle: controller.isBetaChannelEnabled
+                    ? 'Current: v${AppUpdateService.currentAppVersion} • Beta Channel'
+                    : 'Current version: v${AppUpdateService.currentAppVersion}',
+                onTap: () => AppUpdateScreen.show(context),
+              ),
             ],
           ),
           SliverToBoxAdapter(
@@ -577,11 +561,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required ThemeData theme,
   }) {
     final isDesktop = MediaQuery.sizeOf(context).width > 850;
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color cardBg = Color.alphaBlend(
-      controller.dynamicAccentColor.withValues(alpha: isDark ? 0.05 : 0.03),
-      colorScheme.surfaceContainerLow,
-    ).withValues(alpha: 1.0);
 
     return SliverToBoxAdapter(
       child: Column(
@@ -608,7 +587,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 12),
             child: M3EList(
-              color: cardBg,
+              color: colorScheme.surfaceContainerLow,
               outerRadius: 16,
               innerRadius: 4,
               gap: 2,

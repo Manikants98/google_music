@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -25,15 +24,13 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   String _activeTab = 'Library';
 
-  final List<String> _tabs = kIsWeb
-      ? const <String>['Library', 'Playlists', 'Liked', 'History']
-      : const <String>[
-          'Library',
-          'Playlists',
-          'Liked',
-          'Downloaded',
-          'History',
-        ];
+  final List<String> _tabs = const <String>[
+    'Library',
+    'Playlists',
+    'Liked',
+    'Downloaded',
+    'History',
+  ];
 
   @override
   Widget build(BuildContext context) {

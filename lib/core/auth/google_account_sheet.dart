@@ -128,33 +128,6 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
   bool _switchAccountExpanded = true;
   String? _switchingAccountId;
 
-  Future<void> _handleSignIn(
-    GoogleAuthService auth,
-    MusicPlayerController controller, {
-    required bool mergeGuestData,
-  }) async {
-    CloudSyncService.instance.cancelPendingBackup();
-    final bool signedIn = await auth.signIn();
-    if (!mounted) return;
-    if (signedIn) {
-      await controller.switchAccountStorage(
-        auth.activeStorageKey,
-        mergeGuestData: mergeGuestData,
-      );
-      await CloudSyncService.instance.syncNow(
-        controller,
-        preferCloud: true,
-      );
-      if (mounted) {
-        _resetAppToRoot(auth.currentUser?.id ?? 'signed_in');
-      }
-    } else if (auth.lastError != null && auth.lastError!.isNotEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(auth.lastError!)));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -198,15 +171,14 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
               : () async {
                   setState(() => _switchingAccountId = saved.id);
                   try {
-                    CloudSyncService.instance.cancelPendingBackup();
-                    await Future<void>.delayed(
-                      const Duration(milliseconds: 450),
-                    );
+                    await Future.wait(<Future<void>>[
+                      CloudSyncService.instance.handleAccountSwitch(
+                        controller,
+                        GoogleAuthService.storageKeyForProfile(saved),
+                      ),
+                      Future<void>.delayed(const Duration(milliseconds: 550)),
+                    ]);
                     await auth.switchToSavedAccount(saved);
-                    await CloudSyncService.instance.handleAccountSwitch(
-                      controller,
-                      GoogleAuthService.storageKeyForProfile(saved),
-                    );
                     if (mounted) {
                       _resetAppToRoot(saved.id);
                     }
@@ -223,11 +195,20 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
         iconColor: accent,
         onTap: isBusy
             ? null
-            : () => _handleSignIn(
-                auth,
-                controller,
-                mergeGuestData: user == null,
-              ),
+            : () async {
+                CloudSyncService.instance.cancelPendingBackup();
+                final bool signedIn = await auth.signIn();
+                if (signedIn) {
+                  await controller.switchAccountStorage(
+                    auth.activeStorageKey,
+                    mergeGuestData: user == null,
+                  );
+                  await CloudSyncService.instance.syncNow(controller);
+                  if (mounted) {
+                    _resetAppToRoot(auth.currentUser?.id ?? 'signed_in');
+                  }
+                }
+              },
       ),
       if (user != null) ...<_AccountOption>[
         _AccountOption(
@@ -440,11 +421,25 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                           size: M3EButtonSize.md,
                           onPressed: auth.isBusy
                               ? null
-                              : () => _handleSignIn(
-                                  auth,
-                                  controller,
-                                  mergeGuestData: true,
-                                ),
+                              : () async {
+                                  CloudSyncService.instance
+                                      .cancelPendingBackup();
+                                  final bool signedIn = await auth.signIn();
+                                  if (signedIn) {
+                                    await controller.switchAccountStorage(
+                                      auth.activeStorageKey,
+                                      mergeGuestData: true,
+                                    );
+                                    await CloudSyncService.instance.syncNow(
+                                      controller,
+                                    );
+                                    if (mounted) {
+                                      _resetAppToRoot(
+                                        auth.currentUser?.id ?? 'signed_in',
+                                      );
+                                    }
+                                  }
+                                },
                         ),
                       const SizedBox(height: 22),
                       Container(

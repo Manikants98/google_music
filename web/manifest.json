@@ -1,11 +1,11 @@
 {
-    "name": "Google Music",
-    "short_name": "Google Music",
+    "name": "google_music",
+    "short_name": "google_music",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0F0E11",
-    "theme_color": "#0F0E11",
-    "description": "Google Music — Stream & Sync Your Music",
+    "background_color": "#0175C2",
+    "theme_color": "#0175C2",
+    "description": "A new Flutter project.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -4,9 +4,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../../models/playlist_model.dart';
@@ -23,21 +21,13 @@ class CloudSyncService extends ChangeNotifier {
   /// Shared singleton instance.
   static final CloudSyncService instance = CloudSyncService._internal();
 
-  FirebaseFirestore? get _firestore =>
-      Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   bool _isSyncing = false;
-  bool _likedDirty = false;
-  bool _historyDirty = false;
   DateTime? _lastSyncedAt;
   String? _lastError;
   String? _initialSyncedUid;
-  int _lastCloudLikedMs = 0;
-  int _lastCloudHistoryMs = 0;
   Timer? _debounceTimer;
-  String? _realtimeUid;
-  final List<StreamSubscription<dynamic>> _realtimeSubs =
-      <StreamSubscription<dynamic>>[];
   MusicPlayerController? _attachedController;
   VoidCallback? _controllerListener;
   VoidCallback? _playlistListener;
@@ -62,12 +52,6 @@ class CloudSyncService extends ChangeNotifier {
     _playlistListener = () => scheduleBackup(controller);
     controller.addListener(_controllerListener!);
     controller.playlistService.addListener(_playlistListener!);
-    controller.onLikedSongsChanged = () {
-      _likedDirty = true;
-    };
-    controller.onHistoryCleared = () {
-      _historyDirty = true;
-    };
     controller.playlistService.onPlaylistDeleted = (String playlistId) {
       unawaited(deleteCloudPlaylist(playlistId));
     };
@@ -75,7 +59,6 @@ class CloudSyncService extends ChangeNotifier {
 
   /// Detaches any active controller listeners and cancels pending backups.
   void detachController() {
-    _stopRealtimeSync();
     _debounceTimer?.cancel();
     _debounceTimer = null;
     final MusicPlayerController? prev = _attachedController;
@@ -86,8 +69,6 @@ class CloudSyncService extends ChangeNotifier {
       if (_playlistListener != null) {
         prev.playlistService.removeListener(_playlistListener!);
       }
-      prev.onLikedSongsChanged = null;
-      prev.onHistoryCleared = null;
       prev.playlistService.onPlaylistDeleted = null;
     }
     _attachedController = null;
@@ -103,14 +84,12 @@ class CloudSyncService extends ChangeNotifier {
 
   /// Schedules a debounced background backup after 3 seconds of inactivity.
   void scheduleBackup(MusicPlayerController controller) {
-    if (_firestore == null) return;
     final String? authUid = GoogleAuthService.instance.firebaseUid;
     final String? profileUid =
         GoogleAuthService.instance.currentUser?.firebaseUid;
     if (_isSyncing ||
         authUid == null ||
-        profileUid == null ||
-        profileUid != authUid) {
+        (profileUid != null && profileUid != authUid)) {
       return;
     }
     _debounceTimer?.cancel();
@@ -126,21 +105,14 @@ class CloudSyncService extends ChangeNotifier {
     String accountKey,
   ) async {
     cancelPendingBackup();
-    _stopRealtimeSync();
     _initialSyncedUid = null;
-    _likedDirty = false;
-    _historyDirty = false;
-    _lastCloudLikedMs = 0;
-    _lastCloudHistoryMs = 0;
     await controller.switchAccountStorage(accountKey);
     await _writeOwnerUid(accountKey);
-    await syncNow(controller, preferCloud: true);
+    await syncNow(controller);
   }
 
   /// Deletes a playlist document from Cloud Firestore when removed locally.
   Future<void> deleteCloudPlaylist(String playlistId) async {
-    final FirebaseFirestore? firestore = _firestore;
-    if (firestore == null) return;
     final String? uid = GoogleAuthService.instance.firebaseUid;
     final String? profileUid =
         GoogleAuthService.instance.currentUser?.firebaseUid;
@@ -148,7 +120,7 @@ class CloudSyncService extends ChangeNotifier {
       return;
     }
     try {
-      await firestore
+      await _firestore
           .collection('users')
           .doc(uid)
           .collection('playlists')
@@ -160,22 +132,14 @@ class CloudSyncService extends ChangeNotifier {
   }
 
   /// Performs a full merge-and-backup sync with Cloud Firestore for the
-  /// currently signed-in Firebase user. When [preferCloud] is true (e.g.
-  /// pull-to-refresh), newer remote updates including unlikes and clears
-  /// replace stale local lists unless there are pending local edits.
-  Future<bool> syncNow(
-    MusicPlayerController controller, {
-    bool preferCloud = false,
-  }) async {
-    final FirebaseFirestore? firestore = _firestore;
-    if (firestore == null) return false;
+  /// currently signed-in Firebase user. Returns `true` if sync succeeded.
+  Future<bool> syncNow(MusicPlayerController controller) async {
     final String? uid = GoogleAuthService.instance.firebaseUid;
     final String? profileUid =
         GoogleAuthService.instance.currentUser?.firebaseUid;
     if (uid == null ||
         _isSyncing ||
-        profileUid == null ||
-        profileUid != uid) {
+        (profileUid != null && profileUid != uid)) {
       return false;
     }
 
@@ -192,7 +156,7 @@ class CloudSyncService extends ChangeNotifier {
       }
       await _writeOwnerUid(uid);
 
-      final DocumentReference<Map<String, dynamic>> userDoc = firestore
+      final DocumentReference<Map<String, dynamic>> userDoc = _firestore
           .collection('users')
           .doc(uid);
       final CollectionReference<Map<String, dynamic>> libraryCol = userDoc
@@ -203,26 +167,18 @@ class CloudSyncService extends ChangeNotifier {
       await _syncLikedSongs(
         libraryCol.doc('liked_songs'),
         controller,
-        mergeFromCloud: isInitialSync || preferCloud,
-        preferCloud: preferCloud,
+        mergeFromCloud: isInitialSync,
       );
       await _syncPlaylists(userDoc.collection('playlists'), controller);
       await _syncHistory(
         libraryCol.doc('history'),
         controller,
-        mergeFromCloud: isInitialSync || preferCloud,
-        preferCloud: preferCloud,
+        mergeFromCloud: isInitialSync,
       );
       await _syncStats(libraryCol.doc('stats'), controller);
-      await _syncSettings(
-        libraryCol.doc('settings'),
-        controller,
-        mergeFromCloud: isInitialSync || preferCloud,
-      );
 
       _initialSyncedUid = uid;
       _lastSyncedAt = DateTime.now();
-      _startRealtimeSync(uid, controller);
       return true;
     } catch (e) {
       _lastError = e.toString();
@@ -238,47 +194,24 @@ class CloudSyncService extends ChangeNotifier {
     DocumentReference<Map<String, dynamic>> docRef,
     MusicPlayerController controller, {
     bool mergeFromCloud = true,
-    bool preferCloud = false,
   }) async {
-    bool shouldWriteToCloud = _likedDirty;
     if (mergeFromCloud) {
       final DocumentSnapshot<Map<String, dynamic>> snap = await docRef.get();
       final Map<String, dynamic>? data = snap.data();
-      if (!snap.exists) {
-        shouldWriteToCloud = true;
-      } else if (data != null && data['songs'] is List) {
+      if (data != null && data['songs'] is List) {
         final List<SongModel> cloudSongs = _parseSongList(
           data['songs'] as List<dynamic>,
         );
-        final int cloudMs = (data['clientUpdatedAtMs'] as num?)?.toInt() ?? 0;
-        final bool cloudIsNewer = cloudMs > _lastCloudLikedMs;
-        if (!_likedDirty && (preferCloud || cloudIsNewer)) {
-          await controller.replaceLikedSongsFromCloud(cloudSongs);
-          _lastCloudLikedMs = cloudMs;
-          return;
-        }
         if (cloudSongs.isNotEmpty) {
           await controller.mergeCloudLikedSongs(cloudSongs);
-          shouldWriteToCloud = true;
-        }
-        if (cloudMs > _lastCloudLikedMs) {
-          _lastCloudLikedMs = cloudMs;
         }
       }
-    } else {
-      shouldWriteToCloud = true;
     }
 
-    if (!shouldWriteToCloud) return;
-
-    final int nowMs = DateTime.now().millisecondsSinceEpoch;
     await docRef.set(<String, dynamic>{
       'songs': controller.likedSongs.map((SongModel s) => s.toMap()).toList(),
-      'clientUpdatedAtMs': nowMs,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-    _lastCloudLikedMs = nowMs;
-    _likedDirty = false;
   }
 
   Future<void> _syncPlaylists(
@@ -308,50 +241,27 @@ class CloudSyncService extends ChangeNotifier {
     DocumentReference<Map<String, dynamic>> docRef,
     MusicPlayerController controller, {
     bool mergeFromCloud = true,
-    bool preferCloud = false,
   }) async {
-    bool shouldWriteToCloud = _historyDirty;
     if (mergeFromCloud) {
       final DocumentSnapshot<Map<String, dynamic>> snap = await docRef.get();
       final Map<String, dynamic>? data = snap.data();
-      if (!snap.exists) {
-        shouldWriteToCloud = true;
-      } else if (data != null && data['songs'] is List) {
+      if (data != null && data['songs'] is List) {
         final List<SongModel> cloudSongs = _parseSongList(
           data['songs'] as List<dynamic>,
         );
-        final int cloudMs = (data['clientUpdatedAtMs'] as num?)?.toInt() ?? 0;
-        final bool cloudIsNewer = cloudMs > _lastCloudHistoryMs;
-        if (!_historyDirty && (preferCloud || cloudIsNewer)) {
-          await controller.replaceHistoryFromCloud(cloudSongs);
-          _lastCloudHistoryMs = cloudMs;
-          return;
-        }
         if (cloudSongs.isNotEmpty) {
           await controller.mergeCloudHistory(cloudSongs);
-          shouldWriteToCloud = true;
-        }
-        if (cloudMs > _lastCloudHistoryMs) {
-          _lastCloudHistoryMs = cloudMs;
         }
       }
-    } else {
-      shouldWriteToCloud = true;
     }
 
-    if (!shouldWriteToCloud) return;
-
-    final int nowMs = DateTime.now().millisecondsSinceEpoch;
     await docRef.set(<String, dynamic>{
       'songs': controller.history
           .take(100)
           .map((SongModel s) => s.toMap())
           .toList(),
-      'clientUpdatedAtMs': nowMs,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-    _lastCloudHistoryMs = nowMs;
-    _historyDirty = false;
   }
 
   Future<void> _syncStats(
@@ -376,33 +286,6 @@ class CloudSyncService extends ChangeNotifier {
     }, SetOptions(merge: true));
   }
 
-  Future<void> _syncSettings(
-    DocumentReference<Map<String, dynamic>> docRef,
-    MusicPlayerController controller, {
-    bool mergeFromCloud = true,
-  }) async {
-    if (mergeFromCloud) {
-      final DocumentSnapshot<Map<String, dynamic>> snap = await docRef.get();
-      final Map<String, dynamic>? data = snap.data();
-      if (data != null && data.isNotEmpty) {
-        await controller.applyCloudSettings(data);
-      }
-    }
-
-    await docRef.set(<String, dynamic>{
-      ...controller.exportSettingsMap(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
-
-  static const String _adminWebhookUrl = String.fromEnvironment(
-    'ADMIN_WEBHOOK_URL',
-    defaultValue: 'https://googlemusic.vercel.app/api/notify_admin',
-  );
-  static const String _adminWebhookSecret = String.fromEnvironment(
-    'ADMIN_WEBHOOK_SECRET',
-  );
-
   Future<void> _syncUserAndDeviceInfo(
     DocumentReference<Map<String, dynamic>> userDoc,
     String uid,
@@ -410,18 +293,6 @@ class CloudSyncService extends ChangeNotifier {
     final GoogleUserProfile? profile = GoogleAuthService.instance.currentUser;
     final ({String deviceKey, Map<String, dynamic> data}) device =
         await _collectDeviceInfo();
-    final DocumentSnapshot<Map<String, dynamic>> existingSnap = await userDoc
-        .get();
-    final bool isNewUser =
-        !existingSnap.exists ||
-        existingSnap.data()?['firstRegisteredAt'] == null;
-
-    final String resolvedDeviceName =
-        (device.data['deviceName'] ??
-                device.data['model'] ??
-                device.data['computerName'] ??
-                'Android Device')
-            .toString();
 
     await userDoc.set(<String, dynamic>{
       'uid': uid,
@@ -435,10 +306,7 @@ class CloudSyncService extends ChangeNotifier {
       'deviceBrand': device.data['brand'] ?? device.data['manufacturer'] ?? '',
       'deviceModel': device.data['model'] ?? device.data['computerName'] ?? '',
       'deviceName': device.data['deviceName'] ?? '',
-      'osVersion':
-          device.data['osVersion'] ??
-          (kIsWeb ? 'Web' : Platform.operatingSystemVersion),
-      if (isNewUser) 'firstRegisteredAt': FieldValue.serverTimestamp(),
+      'osVersion': device.data['osVersion'] ?? Platform.operatingSystemVersion,
       'lastActiveAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
@@ -450,103 +318,11 @@ class CloudSyncService extends ChangeNotifier {
           ...device.data,
           'lastSeenAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
-
-    if (isNewUser) {
-      unawaited(
-        _dispatchAdminRegistrationAlert(
-          uid: uid,
-          displayName: profile?.displayName ?? '',
-          email: profile?.email ?? '',
-          deviceName: resolvedDeviceName,
-        ),
-      );
-    }
-  }
-
-  Future<void> _dispatchAdminRegistrationAlert({
-    required String uid,
-    required String displayName,
-    required String email,
-    required String deviceName,
-  }) async {
-    final String cleanName = displayName.trim().isNotEmpty
-        ? displayName.trim()
-        : (email.isNotEmpty ? email : 'New User');
-    const String title = 'New User Registered • Google Music';
-    final String body =
-        '$cleanName (${email.isNotEmpty ? email : uid}) joined from $deviceName • v${AppUpdateService.currentAppVersion}';
-
-    try {
-      final FirebaseFirestore? firestore = _firestore;
-      if (firestore == null) return;
-      await firestore.collection('admin_alerts').doc(uid).set(<String, dynamic>{
-        'type': 'new_user_registration',
-        'uid': uid,
-        'displayName': cleanName,
-        'email': email,
-        'deviceName': deviceName,
-        'appVersion': AppUpdateService.currentAppVersion,
-        'title': title,
-        'body': body,
-        'read': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } catch (e) {
-      debugPrint('[CloudSyncService] Admin alert write error: $e');
-    }
-
-    if (_adminWebhookUrl.isEmpty) return;
-    try {
-      await http
-          .post(
-            Uri.parse(_adminWebhookUrl),
-            headers: <String, String>{
-              'Content-Type': 'application/json',
-              if (_adminWebhookSecret.isNotEmpty)
-                'x-webhook-secret': _adminWebhookSecret,
-            },
-            body: jsonEncode(<String, dynamic>{
-              'uid': uid,
-              'displayName': cleanName,
-              'email': email,
-              'deviceName': deviceName,
-              'appVersion': AppUpdateService.currentAppVersion,
-            }),
-          )
-          .timeout(const Duration(seconds: 6));
-    } catch (e) {
-      debugPrint('[CloudSyncService] Admin webhook error: $e');
-    }
   }
 
   Future<({String deviceKey, Map<String, dynamic> data})>
   _collectDeviceInfo() async {
     final DeviceInfoPlugin plugin = DeviceInfoPlugin();
-    if (kIsWeb) {
-      String browserLabel = 'Web Browser';
-      String platformName = 'web';
-      try {
-        final WebBrowserInfo webInfo = await plugin.webBrowserInfo;
-        browserLabel = webInfo.browserName.name;
-        platformName = webInfo.platform ?? 'web';
-      } catch (e) {
-        debugPrint('[CloudSyncService] Web device info error: $e');
-      }
-      final Map<String, dynamic> webData = <String, dynamic>{
-        'platform': 'web',
-        'deviceName': browserLabel,
-        'brand': 'Web',
-        'model': browserLabel,
-        'osVersion': platformName,
-        'timeZone': DateTime.now().timeZoneName,
-        'appVersion': AppUpdateService.currentAppVersion,
-      };
-      final String sanitizedWebKey = 'web_$browserLabel'
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9_-]+'), '_');
-      return (deviceKey: sanitizedWebKey, data: webData);
-    }
-
     final Map<String, dynamic> data = <String, dynamic>{
       'platform': Platform.operatingSystem,
       'locale': Platform.localeName,
@@ -626,7 +402,6 @@ class CloudSyncService extends ChangeNotifier {
   }
 
   Future<String?> _readOwnerUid() async {
-    if (kIsWeb) return null;
     try {
       final File file = await _resolveMetaFile();
       if (!await file.exists()) return null;
@@ -639,7 +414,6 @@ class CloudSyncService extends ChangeNotifier {
   }
 
   Future<void> _writeOwnerUid(String uid) async {
-    if (kIsWeb) return;
     try {
       final File file = await _resolveMetaFile();
       await file.writeAsString(
@@ -649,108 +423,5 @@ class CloudSyncService extends ChangeNotifier {
     } catch (e) {
       debugPrint('[CloudSyncService] Failed to persist ownerUid: $e');
     }
-  }
-
-  void _startRealtimeSync(String uid, MusicPlayerController controller) {
-    final FirebaseFirestore? firestore = _firestore;
-    if (firestore == null) return;
-    if (_realtimeUid == uid && _realtimeSubs.isNotEmpty) return;
-    _stopRealtimeSync();
-    _realtimeUid = uid;
-
-    final DocumentReference<Map<String, dynamic>> userDoc = firestore
-        .collection('users')
-        .doc(uid);
-    final CollectionReference<Map<String, dynamic>> libraryCol = userDoc
-        .collection('library');
-
-    _realtimeSubs.add(
-      libraryCol.doc('liked_songs').snapshots().listen((
-        DocumentSnapshot<Map<String, dynamic>> snap,
-      ) {
-        if (_isSyncing ||
-            _likedDirty ||
-            snap.metadata.hasPendingWrites ||
-            GoogleAuthService.instance.firebaseUid != uid) {
-          return;
-        }
-        final Map<String, dynamic>? data = snap.data();
-        if (data == null || data['songs'] is! List) return;
-        final int cloudMs = (data['clientUpdatedAtMs'] as num?)?.toInt() ?? 0;
-        if (cloudMs <= _lastCloudLikedMs) return;
-        _lastCloudLikedMs = cloudMs;
-        final List<SongModel> cloudSongs = _parseSongList(
-          data['songs'] as List<dynamic>,
-        );
-        unawaited(controller.replaceLikedSongsFromCloud(cloudSongs));
-      }),
-    );
-
-    _realtimeSubs.add(
-      libraryCol.doc('history').snapshots().listen((
-        DocumentSnapshot<Map<String, dynamic>> snap,
-      ) {
-        if (_isSyncing ||
-            _historyDirty ||
-            snap.metadata.hasPendingWrites ||
-            GoogleAuthService.instance.firebaseUid != uid) {
-          return;
-        }
-        final Map<String, dynamic>? data = snap.data();
-        if (data == null || data['songs'] is! List) return;
-        final int cloudMs = (data['clientUpdatedAtMs'] as num?)?.toInt() ?? 0;
-        if (cloudMs <= _lastCloudHistoryMs) return;
-        _lastCloudHistoryMs = cloudMs;
-        final List<SongModel> cloudSongs = _parseSongList(
-          data['songs'] as List<dynamic>,
-        );
-        unawaited(controller.replaceHistoryFromCloud(cloudSongs));
-      }),
-    );
-
-    _realtimeSubs.add(
-      userDoc.collection('playlists').snapshots().listen((
-        QuerySnapshot<Map<String, dynamic>> snapshot,
-      ) {
-        if (_isSyncing ||
-            snapshot.metadata.hasPendingWrites ||
-            GoogleAuthService.instance.firebaseUid != uid) {
-          return;
-        }
-        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
-            in snapshot.docs) {
-          final PlaylistModel cloudPlaylist = PlaylistModel.fromMap(
-            <String, dynamic>{...doc.data(), 'id': doc.id},
-          );
-          unawaited(
-            controller.playlistService.upsertCloudPlaylist(cloudPlaylist),
-          );
-        }
-      }),
-    );
-
-    _realtimeSubs.add(
-      libraryCol.doc('settings').snapshots().listen((
-        DocumentSnapshot<Map<String, dynamic>> snap,
-      ) {
-        if (_isSyncing ||
-            snap.metadata.hasPendingWrites ||
-            GoogleAuthService.instance.firebaseUid != uid) {
-          return;
-        }
-        final Map<String, dynamic>? data = snap.data();
-        if (data != null && data.isNotEmpty) {
-          unawaited(controller.applyCloudSettings(data));
-        }
-      }),
-    );
-  }
-
-  void _stopRealtimeSync() {
-    for (final StreamSubscription<dynamic> sub in _realtimeSubs) {
-      unawaited(sub.cancel());
-    }
-    _realtimeSubs.clear();
-    _realtimeUid = null;
   }
 }

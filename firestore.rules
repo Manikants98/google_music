@@ -2,27 +2,8 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null &&
-        request.auth.token.email in [
-          'manikantsharmaaa@gmail.com',
-          'mkxreactjsdev@gmail.com',
-          'dadzheromani@gmail.com'
-        ] &&
-        request.auth.token.email_verified == true;
-    }
-
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    match /admin_alerts/{alertId} {
-      allow create: if request.auth != null && request.auth.uid == alertId;
-      allow read, write: if isAdmin();
-    }
-
-    match /users/{document=**} {
-      allow read, write: if isAdmin();
     }
   }
 }

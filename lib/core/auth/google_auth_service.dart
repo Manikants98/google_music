@@ -3,9 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -65,15 +63,11 @@ class GoogleAuthService extends ChangeNotifier {
 
   static const String _serverClientId =
       '143651174318-3v308tam8kveeg2ep1nrq2i709otu2tk.apps.googleusercontent.com';
-  static const MethodChannel _platformChannel = MethodChannel(
-    'com.mkx.google_music/download_notification',
-  );
 
   GoogleUserProfile? _currentUser;
   List<GoogleUserProfile> _knownAccounts = <GoogleUserProfile>[];
   StreamSubscription<GoogleSignInAuthenticationEvent>? _authSub;
-  Future<void>? _initFuture;
-  bool _googleSignInReady = false;
+  bool _initialized = false;
   bool _isBusy = false;
   String? _lastError;
 
@@ -95,11 +89,8 @@ class GoogleAuthService extends ChangeNotifier {
   /// Whether a Google account is currently signed in.
   bool get isSignedIn => _currentUser != null;
 
-  FirebaseAuth? get _firebaseAuth =>
-      Firebase.apps.isNotEmpty ? FirebaseAuth.instance : null;
-
   /// Active Firebase Auth user ID for Firestore security rules, or null if not signed into Firebase.
-  String? get firebaseUid => _firebaseAuth?.currentUser?.uid;
+  String? get firebaseUid => FirebaseAuth.instance.currentUser?.uid;
 
   /// Filesystem-safe storage folder key for the currently active account (or `'guest'`).
   String get activeStorageKey => storageKeyForProfile(_currentUser);
@@ -121,59 +112,11 @@ class GoogleAuthService extends ChangeNotifier {
   /// Last non-cancellation authentication error message, if any.
   String? get lastError => _lastError;
 
-  Future<bool> _isPlatformGoogleSignInConfigured() async {
-    if (kIsWeb) return true;
-    if (Platform.isIOS) {
-      try {
-        final bool? configured = await _platformChannel.invokeMethod<bool>(
-          'isGoogleSignInConfigured',
-        );
-        return configured ?? false;
-      } catch (_) {
-        return false;
-      }
-    }
-    if (Platform.isMacOS) {
-      return Firebase.apps.isNotEmpty;
-    }
-    return true;
-  }
-
   /// Initializes [GoogleSignIn] and restores only explicit non-backed-up local session.
-  Future<void> init() {
-    return _initFuture ??= _performInit();
-  }
-
-  Future<void> _performInit() async {
+  Future<void> init() async {
+    if (_initialized) return;
+    _initialized = true;
     try {
-      if (kIsWeb) {
-        FirebaseAuth.instance.authStateChanges().listen((User? webUser) {
-          if (webUser != null) {
-            _currentUser = GoogleUserProfile(
-              id: webUser.uid,
-              displayName: webUser.displayName,
-              email: webUser.email ?? '',
-              photoUrl: webUser.photoURL,
-              firebaseUid: webUser.uid,
-            );
-          } else {
-            _currentUser = null;
-          }
-          notifyListeners();
-        });
-        final User? webUser = FirebaseAuth.instance.currentUser;
-        if (webUser != null) {
-          _currentUser = GoogleUserProfile(
-            id: webUser.uid,
-            displayName: webUser.displayName,
-            email: webUser.email ?? '',
-            photoUrl: webUser.photoURL,
-            firebaseUid: webUser.uid,
-          );
-          notifyListeners();
-        }
-        return;
-      }
       _knownAccounts = await _readKnownAccounts();
       _currentUser = await _readSavedProfile();
       if (_currentUser != null) {
@@ -181,24 +124,14 @@ class GoogleAuthService extends ChangeNotifier {
         notifyListeners();
       }
 
-      if (!await _isPlatformGoogleSignInConfigured()) {
-        debugPrint(
-          '[GoogleAuthService] Google Sign-In disabled on ${Platform.operatingSystem}: missing GoogleService-Info.plist / URL scheme.',
-        );
-        return;
-      }
-
       await GoogleSignIn.instance.initialize(serverClientId: _serverClientId);
-      _googleSignInReady = true;
-
-      final FirebaseAuth? auth = _firebaseAuth;
-      if (_currentUser != null && auth != null && auth.currentUser == null) {
+      if (_currentUser != null && FirebaseAuth.instance.currentUser == null) {
         try {
           final GoogleSignInAccount? silentAccount = await GoogleSignIn.instance
               .attemptLightweightAuthentication();
           final String? idToken = silentAccount?.authentication.idToken;
           if (idToken != null && idToken.isNotEmpty) {
-            await auth.signInWithCredential(
+            await FirebaseAuth.instance.signInWithCredential(
               GoogleAuthProvider.credential(idToken: idToken),
             );
           }
@@ -223,7 +156,7 @@ class GoogleAuthService extends ChangeNotifier {
     }
   }
 
-  /// Prompts the native Google Account Picker only when user taps Sign In.
+  /// Prompts the native Android Google Account Picker only when user taps Sign In.
   Future<bool> signIn() async {
     if (_isBusy) return false;
     _isBusy = true;
@@ -231,62 +164,17 @@ class GoogleAuthService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await init();
-      if (kIsWeb) {
-        final FirebaseAuth? auth = _firebaseAuth;
-        if (auth == null) {
-          _lastError = 'Firebase is not initialized on Web.';
-          _isBusy = false;
-          notifyListeners();
-          return false;
-        }
-        try {
-          final UserCredential credential = await auth.signInWithPopup(
-            GoogleAuthProvider(),
-          );
-          final User? user = credential.user;
-          if (user == null) {
-            _isBusy = false;
-            notifyListeners();
-            return false;
-          }
-          final profile = GoogleUserProfile(
-            id: user.uid,
-            displayName: user.displayName,
-            email: user.email ?? '',
-            photoUrl: user.photoURL,
-            firebaseUid: user.uid,
-          );
-          _currentUser = profile;
-          _isBusy = false;
-          notifyListeners();
-          return true;
-        } on FirebaseAuthException catch (e) {
-          if (e.code == 'popup-blocked') {
-            _lastError =
-                'Popup blocked by browser. Please allow popups for googlemusic.vercel.app and try again.';
-            _isBusy = false;
-            notifyListeners();
-            return false;
-          }
-          rethrow;
-        }
-      }
-      if (!_googleSignInReady) {
-        _lastError =
-            'Google Sign-In is not configured for ${Platform.operatingSystem} yet (missing GoogleService-Info.plist & URL scheme).';
-        _isBusy = false;
-        notifyListeners();
-        return false;
+      if (!_initialized) {
+        await init();
       }
       final account = await GoogleSignIn.instance.authenticate();
       final String? idToken = account.authentication.idToken;
-      final FirebaseAuth? auth = _firebaseAuth;
-      String? resolvedFirebaseUid = auth?.currentUser?.uid;
-      if (auth != null && idToken != null && idToken.isNotEmpty) {
-        final UserCredential credential = await auth.signInWithCredential(
-          GoogleAuthProvider.credential(idToken: idToken),
-        );
+      String? resolvedFirebaseUid = FirebaseAuth.instance.currentUser?.uid;
+      if (idToken != null && idToken.isNotEmpty) {
+        final UserCredential credential = await FirebaseAuth.instance
+            .signInWithCredential(
+              GoogleAuthProvider.credential(idToken: idToken),
+            );
         resolvedFirebaseUid = credential.user?.uid ?? resolvedFirebaseUid;
       }
       final profile = GoogleUserProfile(
@@ -345,10 +233,8 @@ class GoogleAuthService extends ChangeNotifier {
       if (previousUser != null) {
         await _removeKnownAccount(previousUser);
       }
-      await _firebaseAuth?.signOut();
-      if (!kIsWeb && _googleSignInReady) {
-        await GoogleSignIn.instance.signOut();
-      }
+      await FirebaseAuth.instance.signOut();
+      await GoogleSignIn.instance.signOut();
       _currentUser = null;
     } catch (e) {
       debugPrint('[GoogleAuthService] Sign-out error: $e');

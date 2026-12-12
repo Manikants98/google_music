@@ -1,10 +1,12 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
+import '../audio/music_player_controller.dart';
+import '../../features/player/presentation/equalizer_sheet.dart';
+import '../../features/player/presentation/sleep_timer_sheet.dart';
 import '../../features/playlist/presentation/add_to_playlist_sheet.dart';
 import '../../models/song_model.dart';
-import '../audio/music_player_controller.dart';
 import 'm3e_widgets.dart';
 
 /// Modal bottom sheet presenting actions for a song track (Play Next, Add to Playlist, Download, Favorite).
@@ -158,6 +160,36 @@ class TrackOptionsSheet extends StatelessWidget {
               onTap: () {
                 Navigator.of(context).pop();
                 controller.toggleLike(song);
+              },
+            ),
+            _buildOptionTile(
+              context: context,
+              icon: Icons.equalizer_rounded,
+              title: 'Equalizer',
+              subtitle: controller.isEqualizerEnabled
+                  ? '${controller.eqPreset.label} • Active'
+                  : 'Audio presets & loudness boost',
+              accent: controller.isEqualizerEnabled ? accent : null,
+              colorScheme: colorScheme,
+              onTap: () {
+                Navigator.of(context).pop();
+                EqualizerSheet.show(context);
+              },
+            ),
+            _buildOptionTile(
+              context: context,
+              icon: controller.isSleepTimerActive
+                  ? Icons.bedtime_rounded
+                  : Icons.bedtime_outlined,
+              title: 'Sleep Timer',
+              subtitle: controller.isSleepTimerActive
+                  ? 'Active • Tap to view or change'
+                  : 'Stop music automatically',
+              accent: controller.isSleepTimerActive ? accent : null,
+              colorScheme: colorScheme,
+              onTap: () {
+                Navigator.of(context).pop();
+                SleepTimerSheet.show(context);
               },
             ),
           ],

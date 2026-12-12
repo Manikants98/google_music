@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -112,69 +111,68 @@ class NowPlayingSheet extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (!kIsWeb)
-                          M3EIconButton(
-                            variant: M3EIconButtonVariant.tonal,
-                            size: M3EIconButtonSize.sm,
-                            shape: M3EIconButtonShapeVariant.square,
-                            width: M3EIconButtonWidth.defaultWidth,
-                            haptic: M3EHapticFeedback.light,
-                            tooltip: controller.isSongDownloaded(song.id)
-                                ? 'Downloaded (Tap to remove)'
-                                : (controller.isSongDownloading(song.id)
-                                      ? 'Downloading in progress'
-                                      : 'Download for offline playback'),
-                            icon: controller.isSongDownloading(song.id)
-                                ? SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: M3EProgressIndicator.circular(
-                                      value: controller.getSongDownloadProgress(
-                                        song.id,
-                                      ),
-                                      strokeWidth: 2,
-                                      trackStrokeWidth: 2,
-                                      trackColor: colorScheme.onSurface
-                                          .withValues(alpha: 0.2),
-                                      color: accent,
+                        M3EIconButton(
+                          variant: M3EIconButtonVariant.tonal,
+                          size: M3EIconButtonSize.sm,
+                          shape: M3EIconButtonShapeVariant.square,
+                          width: M3EIconButtonWidth.defaultWidth,
+                          haptic: M3EHapticFeedback.light,
+                          tooltip: controller.isSongDownloaded(song.id)
+                              ? 'Downloaded (Tap to remove)'
+                              : (controller.isSongDownloading(song.id)
+                                    ? 'Downloading in progress'
+                                    : 'Download for offline playback'),
+                          icon: controller.isSongDownloading(song.id)
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: M3EProgressIndicator.circular(
+                                    value: controller.getSongDownloadProgress(
+                                      song.id,
                                     ),
-                                  )
-                                : Icon(
-                                    controller.isSongDownloaded(song.id)
-                                        ? Icons.download_done_rounded
-                                        : Icons.download_for_offline_outlined,
-                                    color: controller.isSongDownloaded(song.id)
-                                        ? accent
-                                        : null,
-                                    size: 20,
+                                    strokeWidth: 2,
+                                    trackStrokeWidth: 2,
+                                    trackColor: colorScheme.onSurface
+                                        .withValues(alpha: 0.2),
+                                    color: accent,
                                   ),
-                            onPressed: () async {
-                              if (controller.isSongDownloading(song.id)) {
-                                return;
-                              }
-                              if (controller.isSongDownloaded(song.id)) {
-                                final removed = await controller.removeDownload(
-                                  song.id,
-                                );
-                                if (context.mounted && removed) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'Removed "${song.title}" from downloads',
-                                      ),
-                                      duration: const Duration(seconds: 2),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
+                                )
+                              : Icon(
+                                  controller.isSongDownloaded(song.id)
+                                      ? Icons.download_done_rounded
+                                      : Icons.download_for_offline_outlined,
+                                  color: controller.isSongDownloaded(song.id)
+                                      ? accent
+                                      : null,
+                                  size: 20,
+                                ),
+                          onPressed: () async {
+                            if (controller.isSongDownloading(song.id)) {
+                              return;
+                            }
+                            if (controller.isSongDownloaded(song.id)) {
+                              final removed = await controller.removeDownload(
+                                song.id,
+                              );
+                              if (context.mounted && removed) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Removed "${song.title}" from downloads',
                                     ),
-                                  );
-                                }
-                              } else {
-                                await controller.downloadSong(song);
+                                    duration: const Duration(seconds: 2),
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                );
                               }
-                            },
-                          ),
+                            } else {
+                              await controller.downloadSong(song);
+                            }
+                          },
+                        ),
 
                         M3EIconButton(
                           variant: M3EIconButtonVariant.tonal,
@@ -475,7 +473,6 @@ class NowPlayingSheet extends StatelessWidget {
     bool isDark,
     ColorScheme colorScheme,
   ) {
-    if (kIsWeb) return const SizedBox.shrink();
     return ValueListenableBuilder<AudioRouteInfo>(
       valueListenable: AudioRouteService.instance.currentRouteNotifier,
       builder: (context, route, child) {

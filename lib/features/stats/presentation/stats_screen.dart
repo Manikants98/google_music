@@ -197,12 +197,28 @@ class StatsScreen extends StatelessWidget {
                       color: colorScheme.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: _ArtistAvatarImage(
-                      artistName: favArtist.name,
-                      fallbackUrl: favArtist.thumbnailUrl,
-                      size: 72,
-                      iconSize: 36,
-                      placeholderColor: colorScheme.onSurfaceVariant,
+                    child: FutureBuilder<String?>(
+                      future: ArtistService.fetchArtistAvatar(favArtist.name),
+                      builder: (context, snapshot) {
+                        final avatarUrl =
+                            snapshot.data ?? favArtist.thumbnailUrl;
+                        if (avatarUrl != null && avatarUrl.isNotEmpty) {
+                          return Image.network(
+                            avatarUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, err, stack) => Icon(
+                              Icons.person_rounded,
+                              color: colorScheme.onSurfaceVariant,
+                              size: 36,
+                            ),
+                          );
+                        }
+                        return Icon(
+                          Icons.person_rounded,
+                          color: colorScheme.onSurfaceVariant,
+                          size: 36,
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -453,12 +469,30 @@ class StatsScreen extends StatelessWidget {
                           color: colorScheme.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: _ArtistAvatarImage(
-                          artistName: artist.name,
-                          fallbackUrl: artist.thumbnailUrl,
-                          size: 44,
-                          iconSize: 22,
-                          placeholderColor: colorScheme.onSurfaceVariant,
+                        child: FutureBuilder<String?>(
+                          future: ArtistService.fetchArtistAvatar(artist.name),
+                          builder: (context, snapshot) {
+                            final avatarUrl =
+                                snapshot.data ?? artist.thumbnailUrl;
+                            if (avatarUrl != null && avatarUrl.isNotEmpty) {
+                              return Image.network(
+                                avatarUrl,
+                                width: 44,
+                                height: 44,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, err, stack) => Icon(
+                                  Icons.person_rounded,
+                                  color: colorScheme.onSurfaceVariant,
+                                  size: 22,
+                                ),
+                              );
+                            }
+                            return Icon(
+                              Icons.person_rounded,
+                              color: colorScheme.onSurfaceVariant,
+                              size: 22,
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -592,91 +626,6 @@ class StatsScreen extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Renders an artist portrait with network fallback to a track thumbnail and placeholder icon.
-class _ArtistAvatarImage extends StatefulWidget {
-  final String artistName;
-  final String? fallbackUrl;
-  final double size;
-  final double iconSize;
-  final Color placeholderColor;
-
-  const _ArtistAvatarImage({
-    required this.artistName,
-    required this.fallbackUrl,
-    required this.size,
-    required this.iconSize,
-    required this.placeholderColor,
-  });
-
-  @override
-  State<_ArtistAvatarImage> createState() => _ArtistAvatarImageState();
-}
-
-class _ArtistAvatarImageState extends State<_ArtistAvatarImage> {
-  late Future<String?> _avatarFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _avatarFuture = ArtistService.fetchArtistAvatar(widget.artistName);
-  }
-
-  @override
-  void didUpdateWidget(covariant _ArtistAvatarImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.artistName != widget.artistName) {
-      _avatarFuture = ArtistService.fetchArtistAvatar(widget.artistName);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final Widget placeholder = Icon(
-      Icons.person_rounded,
-      color: widget.placeholderColor,
-      size: widget.iconSize,
-    );
-
-    return FutureBuilder<String?>(
-      future: _avatarFuture,
-      builder: (BuildContext context, AsyncSnapshot<String?> snapshot) {
-        final String? primary = snapshot.data;
-        final String? fallback = widget.fallbackUrl;
-        if (primary != null && primary.isNotEmpty) {
-          return Image.network(
-            primary,
-            width: widget.size,
-            height: widget.size,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) {
-              if (fallback != null && fallback.isNotEmpty) {
-                return Image.network(
-                  fallback,
-                  width: widget.size,
-                  height: widget.size,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => placeholder,
-                );
-              }
-              return placeholder;
-            },
-          );
-        }
-        if (fallback != null && fallback.isNotEmpty) {
-          return Image.network(
-            fallback,
-            width: widget.size,
-            height: widget.size,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => placeholder,
-          );
-        }
-        return placeholder;
-      },
     );
   }
 }
