@@ -21,7 +21,7 @@ class CloudSyncService extends ChangeNotifier {
   /// Shared singleton instance.
   static final CloudSyncService instance = CloudSyncService._internal();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   bool _isSyncing = false;
   DateTime? _lastSyncedAt;

@@ -2902,6 +2902,7 @@ class MusicPlayerController extends ChangeNotifier {
     _playlistService?.removeListener(notifyListeners);
     _sleepTimer?.cancel();
     _sleepTicker?.cancel();
+    _bufferingWatchdog?.cancel();
     sleepTimerRemainingNotifier.dispose();
     _playerA.dispose();
     _playerB.dispose();
