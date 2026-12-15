@@ -133,7 +133,10 @@ class CloudSyncService extends ChangeNotifier {
 
   /// Performs a full merge-and-backup sync with Cloud Firestore for the
   /// currently signed-in Firebase user. Returns `true` if sync succeeded.
-  Future<bool> syncNow(MusicPlayerController controller) async {
+  Future<bool> syncNow(
+    MusicPlayerController controller, {
+    bool? preferCloud,
+  }) async {
     final String? uid = GoogleAuthService.instance.firebaseUid;
     final String? profileUid =
         GoogleAuthService.instance.currentUser?.firebaseUid;
@@ -311,13 +314,13 @@ class CloudSyncService extends ChangeNotifier {
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
-    await userDoc
-        .collection('devices')
-        .doc(device.deviceKey)
-        .set(<String, dynamic>{
-          ...device.data,
-          'lastSeenAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+    await userDoc.collection('devices').doc(device.deviceKey).set(
+      <String, dynamic>{
+        ...device.data,
+        'lastSeenAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
   }
 
   Future<({String deviceKey, Map<String, dynamic> data})>
@@ -354,7 +357,8 @@ class CloudSyncService extends ChangeNotifier {
         data['deviceName'] = info.name;
         data['osVersion'] = '${info.systemName} ${info.systemVersion}';
         data['isPhysicalDevice'] = info.isPhysicalDevice;
-        rawKey = 'ios_${info.utsname.machine}_${info.identifierForVendor ?? ''}';
+        rawKey =
+            'ios_${info.utsname.machine}_${info.identifierForVendor ?? ''}';
       } else if (Platform.isMacOS) {
         final MacOsDeviceInfo info = await plugin.macOsInfo;
         data['brand'] = 'Apple';

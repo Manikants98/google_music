@@ -15,6 +15,7 @@ import '../../models/playlist_model.dart';
 import '../../models/song_model.dart';
 import '../analytics/user_behavior_tracker.dart';
 import '../auth/google_auth_service.dart';
+import '../auth/youtube_cookie_service.dart';
 import '../network/innertube_client.dart';
 import '../network/lyrics_service.dart';
 import '../offline/download_notification_service.dart';
@@ -219,6 +220,9 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Error message when playback fails.
   String? _errorMessage;
+
+  /// Whether playback failed due to a YouTube bot-check / sign-in wall.
+  bool _needsYouTubeSignIn = false;
 
   /// Whether an autoplay recommendation fetch is currently in flight.
   bool _isFetchingAutoplay = false;
@@ -841,6 +845,18 @@ class MusicPlayerController extends ChangeNotifier {
   /// Error message if any.
   String? get errorMessage => _errorMessage;
 
+  /// Whether the latest playback failure requires YouTube WebView sign-in.
+  bool get needsYouTubeSignIn => _needsYouTubeSignIn;
+
+  /// Retries playing the current song after connecting a YouTube session.
+  Future<void> retryCurrentSongAfterYouTubeSignIn() async {
+    final song = currentSong;
+    if (song == null) return;
+    _extractor.clearCache();
+    song.audioStreamUrl = null;
+    await playSong(song);
+  }
+
   /// Whether a song is currently playing.
   bool get isPlaying => _status == PlayerStatus.playing;
 
@@ -1210,6 +1226,7 @@ class MusicPlayerController extends ChangeNotifier {
 
     _status = PlayerStatus.loading;
     _errorMessage = null;
+    _needsYouTubeSignIn = false;
     _position = initialPosition ?? Duration.zero;
     positionNotifier.value = initialPosition ?? Duration.zero;
     _bufferedPosition = Duration.zero;
@@ -1245,13 +1262,15 @@ class MusicPlayerController extends ChangeNotifier {
 
       if (!loaded) {
         song.audioStreamUrl = null;
-        if (_retriedSongId != song.id) {
-          _retriedSongId = song.id;
-          await playSong(song, initialPosition: initialPosition);
-          return;
-        }
+        _retriedSongId = null;
+        _needsYouTubeSignIn = _extractor.lastErrorRequiresYouTubeSignIn;
+        final err = _extractor.lastExtractionError;
         _status = PlayerStatus.error;
-        _errorMessage = 'Could not load audio stream.';
+        _errorMessage = _needsYouTubeSignIn
+            ? 'YouTube sign-in required to confirm you\'re not a bot.'
+            : (err != null && err.isNotEmpty
+                  ? 'Could not load audio stream ($err).'
+                  : 'Could not load audio stream.');
         notifyListeners();
         return;
       }
@@ -1266,8 +1285,15 @@ class MusicPlayerController extends ChangeNotifier {
       unawaited(_preloadNextOnStandby());
     } catch (e) {
       if (currentSession != _sessionToken) return;
+      final msg = e.toString();
+      _needsYouTubeSignIn =
+          _extractor.lastErrorRequiresYouTubeSignIn ||
+          (!YouTubeCookieService.instance.hasSession &&
+              (msg.contains('403') || msg.contains('Source error')));
       _status = PlayerStatus.error;
-      _errorMessage = 'Playback failure: $e';
+      _errorMessage = _needsYouTubeSignIn
+          ? 'YouTube sign-in required to confirm you\'re not a bot.'
+          : 'Playback failure: $e';
       notifyListeners();
     }
   }
@@ -1322,6 +1348,10 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
 
+    final bool hadPresetOrCachedUrl =
+        (song.audioStreamUrl != null && song.audioStreamUrl!.isNotEmpty) ||
+        _extractor.getCachedCandidateUrls(song.id) != null;
+
     List<String> candidates = (song.audioStreamUrl != null &&
             song.audioStreamUrl!.isNotEmpty)
         ? <String>[song.audioStreamUrl!]
@@ -1351,6 +1381,10 @@ class MusicPlayerController extends ChangeNotifier {
           '[MusicPlayer] Candidate stream $candidateUrl failed: $candidateErr. Trying fallback...',
         );
       }
+    }
+
+    if (!hadPresetOrCachedUrl && candidates.isEmpty) {
+      return false;
     }
 
     _extractor.invalidate(song.id);

@@ -70,9 +70,14 @@ class UpdateCheckJobService : JobService() {
         }
 
         /**
-         * Displays an actionable system update notification matching NomaTune's clean layout.
+         * Displays an actionable system update notification with expandable What's Changed notes.
          */
-        fun showNotificationDirect(context: Context, version: String, title: String) {
+        fun showNotificationDirect(
+            context: Context,
+            version: String,
+            title: String,
+            changelog: String = ""
+        ) {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -120,6 +125,7 @@ class UpdateCheckJobService : JobService() {
             )
 
             val cleanVer = version.replace(Regex("^[vV]"), "")
+            val formattedNotes = formatChangelogForNotification(changelog)
             val builder = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_download_notification)
                 .setColor(0xFFFF4E4E.toInt())
@@ -131,7 +137,31 @@ class UpdateCheckJobService : JobService() {
                 .addAction(0, "DOWNLOAD", downloadPendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
 
+            if (formattedNotes.isNotEmpty()) {
+                builder.setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .setBigContentTitle("What's Changed • $cleanVer")
+                        .bigText(formattedNotes)
+                        .setSummaryText("Google Music $cleanVer")
+                )
+            }
+
             notificationManager.notify(NOTIFICATION_ID, builder.build())
+        }
+
+        private fun formatChangelogForNotification(raw: String): String {
+            if (raw.isBlank()) return ""
+            return raw
+                .lineSequence()
+                .map { line ->
+                    var cleaned = line.trim()
+                    cleaned = cleaned.replace(Regex("^#{1,6}\\s*"), "")
+                    cleaned = cleaned.replace(Regex("^[-*]\\s+"), "• ")
+                    cleaned = cleaned.replace("**", "").replace("__", "").replace("`", "")
+                    cleaned.trim()
+                }
+                .filter { it.isNotEmpty() && !it.equals("what's changed", ignoreCase = true) }
+                .joinToString("\n")
         }
     }
 
@@ -190,6 +220,7 @@ class UpdateCheckJobService : JobService() {
             val releases = JSONArray(sb.toString())
             var bestTag: String? = null
             var bestTitle: String = ""
+            var bestBody: String = ""
 
             for (i in 0 until releases.length()) {
                 val rel = releases.getJSONObject(i)
@@ -217,13 +248,14 @@ class UpdateCheckJobService : JobService() {
                 if (hasApk && isNewerVersion(tagName, bestTag ?: currentVersion)) {
                     bestTag = tagName
                     bestTitle = rel.optString("name", tagName)
+                    bestBody = rel.optString("body", "")
                 }
             }
 
             if (bestTag != null) {
                 val lastNotified = prefs.getString(KEY_LAST_NOTIFIED, null)
                 if (lastNotified != bestTag) {
-                    showNotificationDirect(context, bestTag, bestTitle)
+                    showNotificationDirect(context, bestTag, bestTitle, bestBody)
                     prefs.edit().putString(KEY_LAST_NOTIFIED, bestTag).apply()
                 }
             }

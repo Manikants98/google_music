@@ -5,17 +5,21 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'core/audio/audio_route_service.dart';
 import 'core/audio/music_audio_handler.dart';
 import 'core/audio/music_player_controller.dart';
+import 'core/audio/webview_stream_resolver.dart';
 import 'core/audio/tracked_just_audio_platform.dart';
+import 'core/auth/google_account_sheet.dart';
 import 'core/auth/google_auth_service.dart';
+import 'core/auth/youtube_cookie_service.dart';
 import 'core/offline/download_notification_service.dart';
 import 'core/offline/offline_download_service.dart';
 import 'core/playlist/playlist_service.dart';
@@ -101,6 +105,7 @@ Future<void> main() async {
     debugPrint('[main] Firebase initialization error: $e');
   }
   await GoogleAuthService.instance.init();
+  await YouTubeCookieService.instance.init();
 
   final offlineService = OfflineDownloadService();
   await offlineService.initialize();
@@ -394,7 +399,14 @@ class GoogleMusicApp extends StatelessWidget {
                     behavior: const HiddenScrollBehavior(),
                     child: M3ETheme(
                       data: m3eThemeData,
-                      child: appChild ?? const SizedBox.shrink(),
+                      child: Stack(
+                        children: <Widget>[
+                          appChild ?? const SizedBox.shrink(),
+                          if (!kIsWeb &&
+                              defaultTargetPlatform == TargetPlatform.android)
+                            WebViewStreamResolver.instance.hostWidget(),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -418,6 +430,7 @@ class MainNavigationShell extends StatefulWidget {
 }
 
 class _MainNavigationShellState extends State<MainNavigationShell> {
+  static bool _promptedSignInThisLaunch = false;
   int _selectedTab = 0;
   final ScrollController _homeScrollController = ScrollController();
   late final List<Widget> _screens;
@@ -434,6 +447,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       LibraryScreen(onSearchTapped: () => _onTabSelected(1)),
       const SettingsScreen(),
     ];
+    if (!_promptedSignInThisLaunch && !GoogleAuthService.instance.isSignedIn) {
+      _promptedSignInThisLaunch = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || GoogleAuthService.instance.isSignedIn) return;
+        GoogleAccountDialog.show(context);
+      });
+    }
   }
 
   @override

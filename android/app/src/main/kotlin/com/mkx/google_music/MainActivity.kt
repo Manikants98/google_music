@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -137,9 +138,9 @@ class MainActivity : AudioServiceActivity() {
                             @Suppress("DEPRECATION")
                             packageManager.getPackageInfo(packageName, 0)
                         }
-                        result.success(pInfo.versionName ?: "1.0.9-beta.6")
+                        result.success(pInfo.versionName ?: "1.0.9-beta.7")
                     } catch (e: Exception) {
-                        result.success("1.0.9-beta.6")
+                        result.success("1.0.9-beta.7")
                     }
                 }
                 "installApk" -> {
@@ -206,10 +207,24 @@ class MainActivity : AudioServiceActivity() {
                 "showUpdateNotification" -> {
                     val version = call.argument<String>("version") ?: ""
                     val title = call.argument<String>("title") ?: "New Update"
+                    val changelog = call.argument<String>("changelog") ?: ""
                     if (version.isNotEmpty()) {
-                        UpdateCheckJobService.showNotificationDirect(this, version, title)
+                        UpdateCheckJobService.showNotificationDirect(this, version, title, changelog)
                     }
                     result.success(true)
+                }
+                "getYoutubeCookies" -> {
+                    val url = call.argument<String>("url") ?: "https://www.youtube.com"
+                    val cm = CookieManager.getInstance()
+                    cm.flush()
+                    result.success(cm.getCookie(url) ?: "")
+                }
+                "clearYoutubeCookies" -> {
+                    val cm = CookieManager.getInstance()
+                    cm.removeAllCookies {
+                        cm.flush()
+                        result.success(true)
+                    }
                 }
                 else -> result.notImplemented()
             }

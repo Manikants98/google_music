@@ -6,7 +6,63 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
+import '../auth/youtube_cookie_service.dart';
 import 'audio_quality.dart';
+import 'webview_stream_resolver.dart';
+
+class _AuthenticatedYoutubeClient extends http.BaseClient {
+  final http.Client _inner = http.Client();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final host = request.url.host.toLowerCase();
+    final isYoutube =
+        host == 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtu.be';
+    if (isYoutube && YouTubeCookieService.instance.hasSession) {
+      bool attachBrowserAuth = true;
+      if (request is http.Request && request.method.toUpperCase() == 'POST') {
+        final body = request.body;
+        if (body.contains('"clientName":"ANDROID') ||
+            body.contains('"clientName": "ANDROID') ||
+            body.contains('"clientName":"IOS"') ||
+            body.contains('"clientName": "IOS"')) {
+          attachBrowserAuth = false;
+        }
+      }
+      if (attachBrowserAuth) {
+        final cookie = YouTubeCookieService.instance.cookieHeader;
+        if (cookie != null && cookie.isNotEmpty) {
+          request.headers['Cookie'] = cookie;
+        }
+        final auth = YouTubeCookieService.instance.buildSapisidHash();
+        if (auth != null) {
+          request.headers['Authorization'] = auth;
+          request.headers['Origin'] = 'https://www.youtube.com';
+          request.headers['X-Origin'] = 'https://www.youtube.com';
+          request.headers['X-Goog-AuthUser'] = '0';
+        }
+      }
+    }
+    if (host.endsWith('googlevideo.com')) {
+      final client = request.url.queryParameters['c']?.toUpperCase();
+      if (client != null && client.startsWith('ANDROID')) {
+        request.headers['User-Agent'] =
+            'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
+      } else if (client == 'IOS') {
+        request.headers['User-Agent'] =
+            'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+      }
+    }
+    return _inner.send(request);
+  }
+
+  @override
+  void close() {
+    _inner.close();
+  }
+}
 
 class _WebYoutubeProxyClient extends http.BaseClient {
   final http.Client _inner = http.Client();
@@ -19,7 +75,17 @@ class _WebYoutubeProxyClient extends http.BaseClient {
         host.endsWith('.youtube.com') ||
         host == 'youtu.be';
     if (!isYoutube) {
-      return _inner.send(request);
+      if (host.endsWith('googlevideo.com')) {
+      final client = request.url.queryParameters['c']?.toUpperCase();
+      if (client != null && client.startsWith('ANDROID')) {
+        request.headers['User-Agent'] =
+            'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
+      } else if (client == 'IOS') {
+        request.headers['User-Agent'] =
+            'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+      }
+    }
+    return _inner.send(request);
     }
 
     String? bodyText;
@@ -84,7 +150,9 @@ class AudioStreamExtractor {
   /// YoutubeExplode instance for parsing media manifests.
   final YoutubeExplode _client = kIsWeb
       ? YoutubeExplode(httpClient: YoutubeHttpClient(_WebYoutubeProxyClient()))
-      : YoutubeExplode();
+      : YoutubeExplode(
+          httpClient: YoutubeHttpClient(_AuthenticatedYoutubeClient()),
+        );
 
   /// Direct HTTP client for fast Innertube player requests (bypasses
   /// youtube_explode_dart's unauthenticated HEAD pre-check that triggers 403).
@@ -96,6 +164,18 @@ class AudioStreamExtractor {
 
   /// Latest measured manifest extraction latency in milliseconds.
   int _lastExtractionMs = 0;
+
+  /// Latest extraction error message when all client tiers fail.
+  String? _lastExtractionError;
+
+  /// Whether any tier in the latest extraction hit a YouTube bot-check or 403 wall.
+  bool _sawAuthOrBotError = false;
+
+  /// Latest extraction error message, if any.
+  String? get lastExtractionError => _lastExtractionError;
+
+  /// Whether the latest extraction error indicates a YouTube bot-check or auth wall.
+  bool get lastErrorRequiresYouTubeSignIn => _sawAuthOrBotError;
 
   /// Cached Android network condition ('wifi', 'cellular', 'slow', 'unknown').
   String _cachedNetworkCondition = 'unknown';
@@ -217,11 +297,10 @@ class AudioStreamExtractor {
   Future<List<String>> _extractCandidatesInternal(String videoId) async {
     await _refreshNetworkCondition();
     final sw = Stopwatch()..start();
+    _lastExtractionError = null;
+    _sawAuthOrBotError = false;
     final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
 
-    /// Tier 1: Direct Innertube /youtubei/v1/player (IOS / ANDROID_SDKless).
-    /// Bypasses youtube_explode_dart's HEAD pre-check without User-Agent that
-    /// YouTube CDN rejects with 403.
     final directClients = isApple
         ? <YoutubeApiClient>[
             YoutubeApiClient.ios,
@@ -247,63 +326,91 @@ class AudioStreamExtractor {
       }
     }
 
-    /// Tier 2: Android VR client via youtube_explode_dart.
-    try {
-      final manifest = await _client.videos.streamsClient
-          .getManifest(
-            videoId,
-            ytClients: <YoutubeApiClient>[YoutubeApiClient.androidVr],
+    final tiers =
+        <
+          ({
+            String label,
+            List<YoutubeApiClient> clients,
+            bool requireWatchPage,
+            Duration timeout,
+          })
+        >[
+          (
+            label: 'androidVr',
+            clients: <YoutubeApiClient>[YoutubeApiClient.androidVr],
             requireWatchPage: false,
-          )
-          .timeout(const Duration(seconds: 8));
-      _lastExtractionMs = sw.elapsedMilliseconds;
+            timeout: const Duration(seconds: 6),
+          ),
+        ];
 
-      final candidates = _extractCandidateUrls(manifest);
-      if (candidates.isNotEmpty) {
+    for (final tier in tiers) {
+      try {
+        final manifest = await _client.videos.streamsClient
+            .getManifest(
+              videoId,
+              ytClients: tier.clients,
+              requireWatchPage: tier.requireWatchPage,
+            )
+            .timeout(tier.timeout);
+        _lastExtractionMs = sw.elapsedMilliseconds;
+
+        final candidates = _extractCandidateUrls(manifest);
+        if (candidates.isNotEmpty) {
+          debugPrint(
+            '[StreamExtractor] $videoId resolved via ${tier.label} '
+            '(${candidates.length} URLs in ${_lastExtractionMs}ms)',
+          );
+          _cache[videoId] = StreamCacheEntry(
+            candidateUrls: candidates,
+            extractedAt: DateTime.now(),
+          );
+          return candidates;
+        }
+        _lastExtractionError = '${tier.label}: empty manifest';
+        debugPrint(
+          '[StreamExtractor] $videoId ${tier.label} returned empty manifest',
+        );
+      } catch (e) {
+        _lastExtractionError = '${tier.label}: $e';
+        final lower = e.toString().toLowerCase();
+        if (lower.contains('sign in to confirm') ||
+            lower.contains('login_required') ||
+            lower.contains('not a bot') ||
+            lower.contains('403')) {
+          _sawAuthOrBotError = true;
+        }
+        debugPrint('[StreamExtractor] $videoId ${tier.label} failed: $e');
+      }
+    }
+
+    if (!kIsWeb &&
+        Platform.isAndroid &&
+        YouTubeCookieService.instance.hasSession) {
+      final webUrl = await WebViewStreamResolver.instance.resolveStreamUrl(
+        videoId,
+      );
+      if (webUrl != null && webUrl.isNotEmpty) {
+        _lastExtractionMs = sw.elapsedMilliseconds;
+        debugPrint(
+          '[StreamExtractor] $videoId resolved via webview_auth '
+          'in ${_lastExtractionMs}ms',
+        );
+        final candidates = <String>[webUrl];
         _cache[videoId] = StreamCacheEntry(
           candidateUrls: candidates,
           extractedAt: DateTime.now(),
         );
         return candidates;
       }
-    } catch (_) {}
-
-    /// Tier 3: Standard web/default client extraction.
-    try {
-      final manifest = await _client.videos.streamsClient
-          .getManifest(videoId)
-          .timeout(const Duration(seconds: 10));
-      _lastExtractionMs = sw.elapsedMilliseconds;
-
-      final candidates = _extractCandidateUrls(manifest);
-      if (candidates.isNotEmpty) {
-        _cache[videoId] = StreamCacheEntry(
-          candidateUrls: candidates,
-          extractedAt: DateTime.now(),
-        );
-        return candidates;
+      final wvErr = WebViewStreamResolver.instance.lastError;
+      if (wvErr != null && wvErr.isNotEmpty) {
+        _lastExtractionError = 'webview_auth: $wvErr';
+        if (wvErr.contains('LOGIN_REQUIRED')) {
+          _sawAuthOrBotError = true;
+        }
+        debugPrint('[StreamExtractor] $videoId webview_auth failed: $wvErr');
       }
-    } catch (_) {}
-
-    /// Tier 4: TV client fallback.
-    try {
-      final manifest = await _client.videos.streamsClient
-          .getManifest(
-            videoId,
-            ytClients: <YoutubeApiClient>[YoutubeApiClient.tv],
-          )
-          .timeout(const Duration(seconds: 10));
-      _lastExtractionMs = sw.elapsedMilliseconds;
-
-      final candidates = _extractCandidateUrls(manifest);
-      if (candidates.isNotEmpty) {
-        _cache[videoId] = StreamCacheEntry(
-          candidateUrls: candidates,
-          extractedAt: DateTime.now(),
-        );
-        return candidates;
-      }
-    } catch (_) {}
+    }
 
     return <String>[];
   }

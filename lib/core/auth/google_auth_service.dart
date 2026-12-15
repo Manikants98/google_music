@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'youtube_cookie_service.dart';
+
 /// Persisted snapshot of the signed-in Google account profile.
 class GoogleUserProfile {
   /// Unique Google account identifier.
@@ -234,7 +236,12 @@ class GoogleAuthService extends ChangeNotifier {
         await _removeKnownAccount(previousUser);
       }
       await FirebaseAuth.instance.signOut();
-      await GoogleSignIn.instance.signOut();
+      if (!kIsWeb) {
+        await GoogleSignIn.instance.signOut();
+        await YouTubeCookieService.instance.clearSession();
+      } else {
+        await GoogleSignIn.instance.signOut();
+      }
       _currentUser = null;
     } catch (e) {
       debugPrint('[GoogleAuthService] Sign-out error: $e');

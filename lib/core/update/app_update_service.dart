@@ -20,7 +20,7 @@ class AppUpdateService {
   static const String githubRepo = 'google_music';
 
   /// Active application semantic version name.
-  static const String currentAppVersion = '1.0.9-beta.6';
+  static const String currentAppVersion = '1.0.9-beta.7';
 
   /// Cached version string initialized from package or fallback.
   static String _cachedVersion = currentAppVersion;
@@ -105,12 +105,17 @@ class AppUpdateService {
   static Future<void> showSystemNotification({
     required String version,
     required String title,
+    String changelog = '',
   }) async {
     if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod<void>(
         'showUpdateNotification',
-        <String, Object>{'version': version, 'title': title},
+        <String, Object>{
+          'version': version,
+          'title': title,
+          'changelog': changelog,
+        },
       );
     } catch (_) {}
   }
@@ -631,7 +636,11 @@ class AppUpdateService {
       if (notificationsEnabled && _lastNotifiedVersion != update.version) {
         _lastNotifiedVersion = update.version;
         unawaited(
-          showSystemNotification(version: update.version, title: update.title),
+          showSystemNotification(
+            version: update.version,
+            title: update.title,
+            changelog: update.changelog,
+          ),
         );
       }
       if (!manual && _dismissedVersion == update.version) {
