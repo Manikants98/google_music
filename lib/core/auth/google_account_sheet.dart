@@ -90,16 +90,12 @@ class GoogleAccountAvatarButton extends StatelessWidget {
 class _AccountOption {
   final IconData icon;
   final String title;
-  final String? subtitle;
-  final GoogleUserProfile? accountProfile;
   final Color iconColor;
   final VoidCallback? onTap;
 
   const _AccountOption({
     required this.icon,
     required this.title,
-    this.subtitle,
-    this.accountProfile,
     required this.iconColor,
     required this.onTap,
   });
@@ -125,9 +121,6 @@ class GoogleAccountDialog extends StatefulWidget {
 }
 
 class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
-  bool _switchAccountExpanded = true;
-  String? _switchingAccountId;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -150,66 +143,9 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
     );
     final double offlineRatio = (usedBytes / oneGbBytes).clamp(0.015, 1.0);
 
-    final bool isBusy = auth.isBusy || _switchingAccountId != null;
+    final bool isBusy = auth.isBusy;
 
     final List<_AccountOption> accountOptions = <_AccountOption>[
-      for (final GoogleUserProfile saved in auth.otherAccounts)
-        _AccountOption(
-          icon: Icons.account_circle_outlined,
-          title:
-              (saved.displayName != null &&
-                  saved.displayName!.trim().isNotEmpty)
-              ? saved.displayName!.trim()
-              : saved.email,
-          subtitle: _switchingAccountId == saved.id
-              ? 'Switching account...'
-              : saved.email,
-          accountProfile: saved,
-          iconColor: accent,
-          onTap: isBusy
-              ? null
-              : () async {
-                  setState(() => _switchingAccountId = saved.id);
-                  try {
-                    await Future.wait(<Future<void>>[
-                      CloudSyncService.instance.handleAccountSwitch(
-                        controller,
-                        GoogleAuthService.storageKeyForProfile(saved),
-                      ),
-                      Future<void>.delayed(const Duration(milliseconds: 550)),
-                    ]);
-                    await auth.switchToSavedAccount(saved);
-                    if (mounted) {
-                      _resetAppToRoot(saved.id);
-                    }
-                  } finally {
-                    if (mounted) {
-                      setState(() => _switchingAccountId = null);
-                    }
-                  }
-                },
-        ),
-      _AccountOption(
-        icon: Icons.add_rounded,
-        title: 'Add another account',
-        iconColor: accent,
-        onTap: isBusy
-            ? null
-            : () async {
-                CloudSyncService.instance.cancelPendingBackup();
-                final bool signedIn = await auth.signIn();
-                if (signedIn) {
-                  await controller.switchAccountStorage(
-                    auth.activeStorageKey,
-                    mergeGuestData: user == null,
-                  );
-                  await CloudSyncService.instance.syncNow(controller);
-                  if (mounted) {
-                    _resetAppToRoot(auth.currentUser?.id ?? 'signed_in');
-                  }
-                }
-              },
-      ),
       if (user != null) ...<_AccountOption>[
         _AccountOption(
           icon: Icons.manage_accounts_outlined,
@@ -441,247 +377,52 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                                   }
                                 },
                         ),
-                      const SizedBox(height: 22),
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Column(
-                          children: <Widget>[
-                            Material(
-                              color: colorScheme.surfaceContainer,
-                              borderRadius: BorderRadius.vertical(
-                                top: const Radius.circular(24),
-                                bottom: Radius.circular(
-                                  _switchAccountExpanded ? 4 : 24,
-                                ),
+                      if (accountOptions.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 22),
+                        M3EList(
+                          color: colorScheme.surfaceContainer,
+                          outerRadius: 24,
+                          innerRadius: 4,
+                          gap: 2,
+                          haptic: M3EHapticFeedback.light,
+                          itemCount: accountOptions.length,
+                          onTap: (int index) =>
+                              accountOptions[index].onTap?.call(),
+                          itemBuilder: (BuildContext context, int index) {
+                            final option = accountOptions[index];
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
                               ),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () {
-                                  M3EHaptics.trigger(M3EHapticFeedback.light);
-                                  setState(() {
-                                    _switchAccountExpanded =
-                                        !_switchAccountExpanded;
-                                  });
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 18,
-                                    vertical: 15,
+                              child: Row(
+                                children: <Widget>[
+                                  M3ETonalIcon(
+                                    icon: option.icon,
+                                    iconColor: option.iconColor,
+                                    backgroundColor: option.iconColor
+                                        .withValues(alpha: 0.14),
+                                    size: 32,
+                                    iconSize: 18,
                                   ),
-                                  child: Row(
-                                    children: <Widget>[
-                                      Expanded(
-                                        child: Text(
-                                          'Switch account',
-                                          style: theme.textTheme.bodyLarge
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: 15,
-                                              ),
-                                        ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Text(
+                                      option.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 15,
                                       ),
-                                      Container(
-                                        width: 28,
-                                        height: 28,
-                                        decoration: BoxDecoration(
-                                          color: colorScheme
-                                              .surfaceContainerHighest,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: AnimatedRotation(
-                                          turns: _switchAccountExpanded
-                                              ? 0.0
-                                              : 0.5,
-                                          duration: const Duration(
-                                            milliseconds: 220,
-                                          ),
-                                          child: Icon(
-                                            Icons.keyboard_arrow_up_rounded,
-                                            size: 20,
-                                            color: colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
-                            ),
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 240),
-                              curve: Curves.easeOutCubic,
-                              child: _switchAccountExpanded
-                                  ? Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: M3EList(
-                                        color: colorScheme.surfaceContainer,
-                                        outerRadius: 24,
-                                        innerRadius: 4,
-                                        gap: 2,
-                                        borderRadiusBuilder:
-                                            (int index, M3ECardPosition _) {
-                                              final bool isLast =
-                                                  index ==
-                                                  accountOptions.length - 1;
-                                              return BorderRadius.vertical(
-                                                top: const Radius.circular(4),
-                                                bottom: Radius.circular(
-                                                  isLast ? 24 : 4,
-                                                ),
-                                              );
-                                            },
-                                        haptic: M3EHapticFeedback.light,
-                                        itemCount: accountOptions.length,
-                                        onTap: (int index) =>
-                                            accountOptions[index].onTap?.call(),
-                                        itemBuilder: (BuildContext context, int index) {
-                                          final option = accountOptions[index];
-                                          return Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 16,
-                                              vertical: 12,
-                                            ),
-                                            child: Row(
-                                              children: <Widget>[
-                                                if (option.accountProfile !=
-                                                    null)
-                                                  ClipOval(
-                                                    child: SizedBox(
-                                                      width: 32,
-                                                      height: 32,
-                                                      child:
-                                                          (option
-                                                                      .accountProfile!
-                                                                      .photoUrl !=
-                                                                  null &&
-                                                              option
-                                                                  .accountProfile!
-                                                                  .photoUrl!
-                                                                  .isNotEmpty)
-                                                          ? Image.network(
-                                                              option
-                                                                  .accountProfile!
-                                                                  .photoUrl!,
-                                                              fit: BoxFit.cover,
-                                                              errorBuilder: (_, _, _) => _InitialsAvatar(
-                                                                initials: GoogleAccountAvatarButton._buildInitials(
-                                                                  option
-                                                                          .accountProfile!
-                                                                          .displayName ??
-                                                                      option
-                                                                          .accountProfile!
-                                                                          .email,
-                                                                ),
-                                                                backgroundColor:
-                                                                    colorScheme
-                                                                        .primaryContainer,
-                                                                textColor:
-                                                                    colorScheme
-                                                                        .onPrimaryContainer,
-                                                                fontSize: 12,
-                                                              ),
-                                                            )
-                                                          : _InitialsAvatar(
-                                                              initials: GoogleAccountAvatarButton._buildInitials(
-                                                                option
-                                                                        .accountProfile!
-                                                                        .displayName ??
-                                                                    option
-                                                                        .accountProfile!
-                                                                        .email,
-                                                              ),
-                                                              backgroundColor:
-                                                                  colorScheme
-                                                                      .primaryContainer,
-                                                              textColor: colorScheme
-                                                                  .onPrimaryContainer,
-                                                              fontSize: 12,
-                                                            ),
-                                                    ),
-                                                  )
-                                                else
-                                                  M3ETonalIcon(
-                                                    icon: option.icon,
-                                                    iconColor: option.iconColor,
-                                                    backgroundColor: option
-                                                        .iconColor
-                                                        .withValues(
-                                                          alpha: 0.14,
-                                                        ),
-                                                    size: 32,
-                                                    iconSize: 18,
-                                                  ),
-                                                const SizedBox(width: 14),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: <Widget>[
-                                                      Text(
-                                                        option.title,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.w500,
-                                                          fontSize: 15,
-                                                        ),
-                                                      ),
-                                                      if (option.subtitle !=
-                                                          null)
-                                                        Text(
-                                                          option.subtitle!,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: theme
-                                                              .textTheme
-                                                              .bodySmall
-                                                              ?.copyWith(
-                                                                color: colorScheme
-                                                                    .onSurfaceVariant,
-                                                              ),
-                                                        ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                if (option.accountProfile !=
-                                                        null &&
-                                                    _switchingAccountId ==
-                                                        option
-                                                            .accountProfile!
-                                                            .id) ...<Widget>[
-                                                  const SizedBox(width: 12),
-                                                  SizedBox(
-                                                    width: 18,
-                                                    height: 18,
-                                                    child:
-                                                        M3EProgressIndicator.circular(
-                                                          strokeWidth: 2.2,
-                                                          trackStrokeWidth: 2.2,
-                                                          color: accent,
-                                                          trackColor: accent
-                                                              .withValues(
-                                                                alpha: 0.22,
-                                                              ),
-                                                        ),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                          ],
+                            );
+                          },
                         ),
-                      ),
+                      ],
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
@@ -800,7 +541,10 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
         rootNavigatorKey.currentState ?? Navigator.maybeOf(context);
     navigator?.pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) => MainNavigationShell(key: ValueKey<String>(accountKey)),
+        builder: (_) => AppEntryGate(
+          key: ValueKey<String>(accountKey),
+          initialOnboardingDone: true,
+        ),
       ),
       (Route<dynamic> route) => false,
     );

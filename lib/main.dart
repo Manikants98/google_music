@@ -18,7 +18,6 @@ import 'core/audio/music_audio_handler.dart';
 import 'core/audio/music_player_controller.dart';
 import 'core/audio/webview_stream_resolver.dart';
 import 'core/audio/tracked_just_audio_platform.dart';
-import 'core/auth/google_account_sheet.dart';
 import 'core/auth/google_auth_service.dart';
 import 'core/auth/youtube_cookie_service.dart';
 import 'core/offline/download_notification_service.dart';
@@ -27,6 +26,8 @@ import 'core/playlist/playlist_service.dart';
 import 'core/sync/cloud_sync_service.dart';
 import 'core/theme/app_font.dart';
 import 'core/update/fcm_update_service.dart';
+import 'features/auth/presentation/login_screen.dart';
+import 'features/auth/presentation/onboarding_screen.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/library/presentation/library_screen.dart';
 import 'features/player/presentation/mini_player.dart';
@@ -108,6 +109,7 @@ Future<void> main() async {
   }
   await GoogleAuthService.instance.init();
   await YouTubeCookieService.instance.init();
+  final bool onboardingDone = await OnboardingPrefs.isCompleted();
   ErrorReportingService.instance.installGlobalHandlers();
 
   final offlineService = OfflineDownloadService();
@@ -129,7 +131,12 @@ Future<void> main() async {
     unawaited(CloudSyncService.instance.syncNow(playerController));
   }
 
-  runApp(GoogleMusicApp(controller: playerController));
+  runApp(
+    GoogleMusicApp(
+      controller: playerController,
+      initialOnboardingDone: onboardingDone,
+    ),
+  );
 }
 
 /// Root widget hosting theme and navigation scaffold.
@@ -137,8 +144,15 @@ class GoogleMusicApp extends StatelessWidget {
   /// The initialized music controller.
   final MusicPlayerController controller;
 
+  /// Whether the initial onboarding walkthrough was already completed.
+  final bool initialOnboardingDone;
+
   /// Creates Google Music app instance.
-  const GoogleMusicApp({super.key, required this.controller});
+  const GoogleMusicApp({
+    super.key,
+    required this.controller,
+    required this.initialOnboardingDone,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -413,13 +427,45 @@ class GoogleMusicApp extends StatelessWidget {
                     ),
                   );
                 },
-                home: const GoogleMusicSplashScreen(
-                  nextScreen: MainNavigationShell(),
+                home: GoogleMusicSplashScreen(
+                  nextScreen: AppEntryGate(
+                    initialOnboardingDone: initialOnboardingDone,
+                  ),
                 ),
               );
             },
           ),
     );
+  }
+}
+
+/// Reactive root gate routing between onboarding, mandatory login, and the main shell.
+class AppEntryGate extends StatefulWidget {
+  /// Whether onboarding was completed prior to app launch.
+  final bool initialOnboardingDone;
+
+  /// Creates an [AppEntryGate].
+  const AppEntryGate({super.key, required this.initialOnboardingDone});
+
+  @override
+  State<AppEntryGate> createState() => _AppEntryGateState();
+}
+
+class _AppEntryGateState extends State<AppEntryGate> {
+  late bool _onboardingDone = widget.initialOnboardingDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final GoogleAuthService auth = context.watch<GoogleAuthService>();
+    if (!_onboardingDone && !auth.isSignedIn) {
+      return OnboardingScreen(
+        onCompleted: () => setState(() => _onboardingDone = true),
+      );
+    }
+    if (!auth.isSignedIn) {
+      return const LoginScreen();
+    }
+    return const MainNavigationShell();
   }
 }
 
@@ -433,7 +479,6 @@ class MainNavigationShell extends StatefulWidget {
 }
 
 class _MainNavigationShellState extends State<MainNavigationShell> {
-  static bool _promptedSignInThisLaunch = false;
   int _selectedTab = 0;
   final ScrollController _homeScrollController = ScrollController();
   late final List<Widget> _screens;
@@ -453,13 +498,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       LibraryScreen(onSearchTapped: () => _onTabSelected(1)),
       const SettingsScreen(),
     ];
-    if (!_promptedSignInThisLaunch && !GoogleAuthService.instance.isSignedIn) {
-      _promptedSignInThisLaunch = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || GoogleAuthService.instance.isSignedIn) return;
-        GoogleAccountDialog.show(context);
-      });
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final ctrl = context.read<MusicPlayerController>();
