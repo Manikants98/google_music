@@ -1397,6 +1397,10 @@ class MusicPlayerController extends ChangeNotifier {
         debugPrint(
           '[MusicPlayer] Candidate stream $candidateUrl failed: $candidateErr. Trying fallback...',
         );
+        final errStr = candidateErr.toString();
+        if (errStr.contains('403') || errStr.contains('Source error')) {
+          break;
+        }
       }
     }
 

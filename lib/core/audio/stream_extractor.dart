@@ -171,6 +171,9 @@ class AudioStreamExtractor {
   /// Whether any tier in the latest extraction hit a YouTube bot-check or 403 wall.
   bool _sawAuthOrBotError = false;
 
+  /// Remembered per-session preference to skip failing c=ANDROID URLs after a 403 fallback.
+  bool _preferWebViewForSession = false;
+
   /// Latest extraction error message, if any.
   String? get lastExtractionError => _lastExtractionError;
 
@@ -309,7 +312,14 @@ class AudioStreamExtractor {
     _lastExtractionError = null;
     _sawAuthOrBotError = false;
 
-    if (preferWebView && !kIsWeb && Platform.isAndroid) {
+    final bool useWebViewFirst =
+        preferWebView ||
+        (_preferWebViewForSession &&
+            !kIsWeb &&
+            Platform.isAndroid &&
+            YouTubeCookieService.instance.hasSession);
+
+    if (useWebViewFirst && !kIsWeb && Platform.isAndroid) {
       debugPrint(
         '[StreamExtractor] $videoId trying webview_auth '
         '(hasSession=${YouTubeCookieService.instance.hasSession})',
@@ -318,6 +328,9 @@ class AudioStreamExtractor {
         videoId,
       );
       if (webUrl != null && webUrl.isNotEmpty) {
+        if (preferWebView) {
+          _preferWebViewForSession = true;
+        }
         _lastExtractionMs = sw.elapsedMilliseconds;
         debugPrint(
           '[StreamExtractor] $videoId resolved via webview_auth (fallback) '
@@ -338,7 +351,9 @@ class AudioStreamExtractor {
         }
         debugPrint('[StreamExtractor] $videoId webview_auth failed: $wvErr');
       }
-      return <String>[];
+      if (preferWebView) {
+        return <String>[];
+      }
     }
 
     final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);

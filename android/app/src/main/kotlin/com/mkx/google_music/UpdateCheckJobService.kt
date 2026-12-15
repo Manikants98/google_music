@@ -158,9 +158,19 @@ class UpdateCheckJobService : JobService() {
                     cleaned = cleaned.replace(Regex("^#{1,6}\\s*"), "")
                     cleaned = cleaned.replace(Regex("^[-*]\\s+"), "• ")
                     cleaned = cleaned.replace("**", "").replace("__", "").replace("`", "")
-                    cleaned.trim()
+                    cleaned = cleaned.trim()
+                    if (cleaned.length > 72) {
+                        val colonIdx = cleaned.indexOf(':')
+                        if (colonIdx in 4..45) {
+                            cleaned = cleaned.substring(0, colonIdx).trim()
+                        } else {
+                            cleaned = cleaned.substring(0, 69).trimEnd() + "..."
+                        }
+                    }
+                    cleaned
                 }
                 .filter { it.isNotEmpty() && !it.equals("what's changed", ignoreCase = true) }
+                .take(6)
                 .joinToString("\n")
         }
     }
