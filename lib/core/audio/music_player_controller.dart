@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../models/playback_state.dart';
 import '../../models/playlist_model.dart';
 import '../../models/song_model.dart';
+import '../analytics/error_reporting_service.dart';
 import '../analytics/user_behavior_tracker.dart';
 import '../auth/google_auth_service.dart';
 import '../auth/youtube_cookie_service.dart';
@@ -1271,6 +1272,14 @@ class MusicPlayerController extends ChangeNotifier {
             : (err != null && err.isNotEmpty
                   ? 'Could not load audio stream ($err).'
                   : 'Could not load audio stream.');
+        unawaited(
+          ErrorReportingService.instance.reportPlaybackError(
+            message: _errorMessage!,
+            songId: song.id,
+            songTitle: song.title,
+            artist: song.artist,
+          ),
+        );
         notifyListeners();
         return;
       }
@@ -1294,6 +1303,14 @@ class MusicPlayerController extends ChangeNotifier {
       _errorMessage = _needsYouTubeSignIn
           ? 'YouTube sign-in required to confirm you\'re not a bot.'
           : 'Playback failure: $e';
+      unawaited(
+        ErrorReportingService.instance.reportPlaybackError(
+          message: _errorMessage!,
+          songId: song.id,
+          songTitle: song.title,
+          artist: song.artist,
+        ),
+      );
       notifyListeners();
     }
   }
@@ -1389,9 +1406,14 @@ class MusicPlayerController extends ChangeNotifier {
 
     _extractor.invalidate(song.id);
     song.audioStreamUrl = null;
+    final bool hadHttp403 =
+        lastError != null &&
+        (lastError.toString().contains('403') ||
+            lastError.toString().contains('Source error'));
     final freshCandidates = await _extractor.getCandidateStreamUrls(
       song.id,
       forceRefresh: true,
+      preferWebView: hadHttp403,
     );
     if (isCancelled()) return false;
 

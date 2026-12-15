@@ -155,6 +155,8 @@ class WebViewStreamResolver extends ChangeNotifier {
       );
     } catch (e) {
       _lastError = e.toString();
+      _controller = null;
+      notifyListeners();
       return null;
     } finally {
       if (_pendingCompleter == completer) {

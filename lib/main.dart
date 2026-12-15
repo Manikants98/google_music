@@ -12,6 +12,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'core/analytics/error_reporting_service.dart';
 import 'core/audio/audio_route_service.dart';
 import 'core/audio/music_audio_handler.dart';
 import 'core/audio/music_player_controller.dart';
@@ -106,6 +107,7 @@ Future<void> main() async {
   }
   await GoogleAuthService.instance.init();
   await YouTubeCookieService.instance.init();
+  ErrorReportingService.instance.installGlobalHandlers();
 
   final offlineService = OfflineDownloadService();
   await offlineService.initialize();

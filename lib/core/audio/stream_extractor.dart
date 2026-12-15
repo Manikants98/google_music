@@ -237,10 +237,11 @@ class AudioStreamExtractor {
   Future<List<String>> getCandidateStreamUrls(
     String videoId, {
     bool forceRefresh = false,
+    bool preferWebView = false,
   }) async {
     if (videoId.isEmpty) return <String>[];
 
-    if (forceRefresh) {
+    if (forceRefresh || preferWebView) {
       _cache.remove(videoId);
     }
 
@@ -249,12 +250,17 @@ class AudioStreamExtractor {
       return cached.candidateUrls;
     }
 
-    final inFlight = _inFlight[videoId];
-    if (inFlight != null) {
-      return inFlight;
+    if (!preferWebView) {
+      final inFlight = _inFlight[videoId];
+      if (inFlight != null) {
+        return inFlight;
+      }
     }
 
-    final task = _extractCandidatesInternal(videoId);
+    final task = _extractCandidatesInternal(
+      videoId,
+      preferWebView: preferWebView,
+    );
     _inFlight[videoId] = task;
     try {
       final result = await task;
@@ -294,11 +300,47 @@ class AudioStreamExtractor {
   }
 
   /// Internal tiered manifest extraction pipeline.
-  Future<List<String>> _extractCandidatesInternal(String videoId) async {
+  Future<List<String>> _extractCandidatesInternal(
+    String videoId, {
+    bool preferWebView = false,
+  }) async {
     await _refreshNetworkCondition();
     final sw = Stopwatch()..start();
     _lastExtractionError = null;
     _sawAuthOrBotError = false;
+
+    if (preferWebView && !kIsWeb && Platform.isAndroid) {
+      debugPrint(
+        '[StreamExtractor] $videoId trying webview_auth '
+        '(hasSession=${YouTubeCookieService.instance.hasSession})',
+      );
+      final webUrl = await WebViewStreamResolver.instance.resolveStreamUrl(
+        videoId,
+      );
+      if (webUrl != null && webUrl.isNotEmpty) {
+        _lastExtractionMs = sw.elapsedMilliseconds;
+        debugPrint(
+          '[StreamExtractor] $videoId resolved via webview_auth (fallback) '
+          'in ${_lastExtractionMs}ms',
+        );
+        final candidates = <String>[webUrl];
+        _cache[videoId] = StreamCacheEntry(
+          candidateUrls: candidates,
+          extractedAt: DateTime.now(),
+        );
+        return candidates;
+      }
+      final wvErr = WebViewStreamResolver.instance.lastError;
+      if (wvErr != null && wvErr.isNotEmpty) {
+        _lastExtractionError = 'webview_auth: $wvErr';
+        if (wvErr.contains('LOGIN_REQUIRED')) {
+          _sawAuthOrBotError = true;
+        }
+        debugPrint('[StreamExtractor] $videoId webview_auth failed: $wvErr');
+      }
+      return <String>[];
+    }
+
     final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
 
     final directClients = isApple
