@@ -62,19 +62,39 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     });
   }
 
-  /// Advances the carousel by exactly one card using the controller's native step.
+  /// Advances the carousel by exactly one card using exact weighted slot pixels.
   Future<void> _step({required bool forward, bool withHaptic = false}) async {
-    if (_isStepping || !_controller.hasClients) return;
-    _isStepping = true;
-    if (withHaptic) {
-      M3EHaptics.trigger(M3EHapticFeedback.light);
+    if (_isStepping ||
+        !_controller.hasClients ||
+        !_controller.position.hasViewportDimension) {
+      return;
     }
+    final int songCount = widget.songs.take(15).length;
+    if (songCount <= 1) return;
+
+    _isStepping = true;
     try {
-      if (forward) {
-        await _controller.next();
-      } else {
-        await _controller.previous();
+      final double stepPixels = _controller.position.viewportDimension / 16.0;
+      if (stepPixels <= 0) return;
+
+      int currentStep = (_controller.position.pixels / stepPixels).round();
+      if (!forward && currentStep <= 0) {
+        currentStep = songCount;
+        _controller.jumpTo(currentStep * stepPixels);
+      } else if (forward && currentStep >= songCount * 50) {
+        currentStep = currentStep % songCount;
+        _controller.jumpTo(currentStep * stepPixels);
       }
+
+      final int targetStep = forward ? currentStep + 1 : currentStep - 1;
+      if (withHaptic) {
+        M3EHaptics.trigger(M3EHapticFeedback.light);
+      }
+      await _controller.animateTo(
+        targetStep * stepPixels,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
     } finally {
       _isStepping = false;
     }
@@ -145,9 +165,9 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
           },
           onHorizontalDragEnd: (DragEndDetails details) {
             final double velocity = details.primaryVelocity ?? 0.0;
-            if (velocity < -180 || _dragDelta < -45) {
+            if (velocity < -150 || _dragDelta < -35) {
               _step(forward: true, withHaptic: true);
-            } else if (velocity > 180 || _dragDelta > 45) {
+            } else if (velocity > 150 || _dragDelta > 35) {
               _step(forward: false, withHaptic: true);
             }
             _dragDelta = 0.0;
