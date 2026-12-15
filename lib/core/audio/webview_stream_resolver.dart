@@ -18,6 +18,7 @@ class WebViewStreamResolver extends ChangeNotifier {
 
   WebViewController? _controller;
   Completer<String?>? _pendingCompleter;
+  int _activeRequestId = 0;
   String? _lastError;
 
   /// Latest error message from WebView resolution, if any.
@@ -113,6 +114,16 @@ class WebViewStreamResolver extends ChangeNotifier {
               StreamResolver.postMessage('URL:' + url);
               return;
             }
+            if (tries === 4 || tries === 12) {
+              try {
+                if (v && v.paused) {
+                  v.muted = true;
+                  v.play().catch(function() {});
+                }
+                var playBtn = document.querySelector('.ytp-large-play-button, button[aria-label="Play"]');
+                if (playBtn) playBtn.click();
+              } catch (e) {}
+            }
             var bodyText = document.body ? (document.body.innerText || '') : '';
             if (bodyText.indexOf('Sign in to confirm') !== -1) {
               clearInterval(iv);
@@ -139,6 +150,7 @@ class WebViewStreamResolver extends ChangeNotifier {
     }
 
     _ensureController();
+    final int myRequestId = ++_activeRequestId;
     final completer = Completer<String?>();
     _pendingCompleter = completer;
 
@@ -162,9 +174,11 @@ class WebViewStreamResolver extends ChangeNotifier {
       if (_pendingCompleter == completer) {
         _pendingCompleter = null;
       }
-      try {
-        await _controller?.loadRequest(Uri.parse('about:blank'));
-      } catch (_) {}
+      if (_activeRequestId == myRequestId) {
+        try {
+          await _controller?.loadRequest(Uri.parse('about:blank'));
+        } catch (_) {}
+      }
     }
   }
 }

@@ -17,7 +17,6 @@ import '../../player/presentation/equalizer_sheet.dart';
 import '../../player/presentation/sleep_timer_sheet.dart';
 import '../../stats/presentation/stats_screen.dart';
 import 'about_screen.dart';
-import 'youtube_signin_screen.dart';
 
 /// Item descriptor for a settings action row.
 class _SettingsItem {
@@ -216,12 +215,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 unawaited(
                                   CloudSyncService.instance.syncNow(controller),
                                 );
-                                if (context.mounted) {
-                                  await YouTubeSignInScreen.ensureConnected(
-                                    context,
-                                    emailHint: auth.currentUser?.email,
-                                  );
-                                }
                               }
                               if (!context.mounted) return;
                               if (success) {

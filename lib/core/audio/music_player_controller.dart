@@ -222,6 +222,9 @@ class MusicPlayerController extends ChangeNotifier {
   /// Error message when playback fails.
   String? _errorMessage;
 
+  /// Watchdog timer that surfaces an error if ExoPlayer stalls in buffering.
+  Timer? _bufferingWatchdog;
+
   /// Whether playback failed due to a YouTube bot-check / sign-in wall.
   bool _needsYouTubeSignIn = false;
 
@@ -936,6 +939,7 @@ class MusicPlayerController extends ChangeNotifier {
 
         switch (state.processingState) {
           case ja.ProcessingState.idle:
+            _bufferingWatchdog?.cancel();
             if (_currentSong != null) {
               _status = PlayerStatus.paused;
             } else {
@@ -945,11 +949,35 @@ class MusicPlayerController extends ChangeNotifier {
           case ja.ProcessingState.loading:
           case ja.ProcessingState.buffering:
             _status = PlayerStatus.loading;
+            _bufferingWatchdog?.cancel();
+            final stalledSong = _currentSong;
+            final stalledSession = _sessionToken;
+            _bufferingWatchdog = Timer(const Duration(seconds: 12), () {
+              if (stalledSession != _sessionToken) return;
+              if (_status != PlayerStatus.loading) return;
+              _player.stop().ignore();
+              _needsYouTubeSignIn = !YouTubeCookieService.instance.hasSession;
+              _status = PlayerStatus.error;
+              _errorMessage = 'Playback stalled while buffering.';
+              if (stalledSong != null) {
+                unawaited(
+                  ErrorReportingService.instance.reportPlaybackError(
+                    message: _errorMessage!,
+                    songId: stalledSong.id,
+                    songTitle: stalledSong.title,
+                    artist: stalledSong.artist,
+                  ),
+                );
+              }
+              notifyListeners();
+            });
             break;
           case ja.ProcessingState.ready:
+            _bufferingWatchdog?.cancel();
             _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
             break;
           case ja.ProcessingState.completed:
+            _bufferingWatchdog?.cancel();
             _onTrackCompleted();
             break;
         }
@@ -1328,6 +1356,15 @@ class MusicPlayerController extends ChangeNotifier {
       return const <String, String>{
         'User-Agent':
             'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)',
+      };
+    }
+    if (client == 'MWEB') {
+      return const <String, String>{
+        'User-Agent':
+            'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+        'Referer': 'https://m.youtube.com/',
+        'Origin': 'https://m.youtube.com',
       };
     }
     return const <String, String>{

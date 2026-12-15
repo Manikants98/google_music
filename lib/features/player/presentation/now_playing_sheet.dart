@@ -1,17 +1,13 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/audio/audio_route_service.dart';
 import '../../../core/audio/music_player_controller.dart';
-import '../../../core/auth/google_account_sheet.dart';
-import '../../../core/auth/google_auth_service.dart';
 import '../../../core/widgets/m3e_widgets.dart';
 import '../../../core/widgets/wavy_slider.dart';
 import '../../../models/playback_state.dart';
 import '../../../models/song_model.dart';
-import '../../settings/presentation/youtube_signin_screen.dart';
 import 'audio_output_sheet.dart';
 import 'queue_bottom_sheet.dart';
 import 'sleep_timer_sheet.dart';
@@ -533,7 +529,7 @@ class NowPlayingSheet extends StatelessWidget {
     bool isDark,
     ColorScheme colorScheme,
   ) {
-    final row = Row(
+    return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: <Widget>[
         M3EIconButton(
@@ -633,87 +629,6 @@ class NowPlayingSheet extends StatelessWidget {
             size: 24,
           ),
           onPressed: controller.cycleRepeatMode,
-        ),
-      ],
-    );
-
-    if (controller.status != PlayerStatus.error ||
-        controller.errorMessage == null) {
-      return row;
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        row,
-        const SizedBox(height: 12),
-        Builder(
-          builder: (BuildContext context) {
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: colorScheme.errorContainer.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 18,
-                    color: colorScheme.onErrorContainer,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      controller.errorMessage!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colorScheme.onErrorContainer,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  if (!kIsWeb && controller.needsYouTubeSignIn) ...[
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: () async {
-                        final auth = GoogleAuthService.instance;
-                        if (!auth.isSignedIn) {
-                          await GoogleAccountDialog.show(context);
-                        }
-                        if (!context.mounted) return;
-                        final connected =
-                            await YouTubeSignInScreen.ensureConnected(
-                              context,
-                              emailHint: auth.currentUser?.email,
-                            );
-                        if (connected) {
-                          await controller.retryCurrentSongAfterYouTubeSignIn();
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Text(
-                        'Sign In',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
         ),
       ],
     );

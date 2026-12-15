@@ -32,6 +32,7 @@ import 'features/library/presentation/library_screen.dart';
 import 'features/player/presentation/mini_player.dart';
 import 'features/search/presentation/search_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
+import 'features/settings/presentation/youtube_signin_screen.dart';
 import 'features/splash/presentation/splash_screen.dart';
 
 /// Custom scroll behavior that completely removes scrollbar thumbs while enabling smooth dragging across all devices.
@@ -436,6 +437,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   int _selectedTab = 0;
   final ScrollController _homeScrollController = ScrollController();
   late final List<Widget> _screens;
+  MusicPlayerController? _playerController;
+  bool _ytPromptOpen = false;
+  String? _lastYtPromptKey;
 
   @override
   void initState() {
@@ -456,10 +460,67 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         GoogleAccountDialog.show(context);
       });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctrl = context.read<MusicPlayerController>();
+      _playerController = ctrl;
+      ctrl.addListener(_handlePlayerStateForYouTubePrompt);
+    });
+  }
+
+  void _handlePlayerStateForYouTubePrompt() {
+    if (kIsWeb || _ytPromptOpen || !mounted) return;
+    final ctrl = _playerController;
+    if (ctrl == null || !ctrl.needsYouTubeSignIn) return;
+    final key = '${ctrl.currentSong?.id ?? ''}_${ctrl.errorMessage ?? ''}';
+    if (_lastYtPromptKey == key) return;
+    _lastYtPromptKey = key;
+    _ytPromptOpen = true;
+
+    final dialogCtx = rootNavigatorKey.currentContext ?? context;
+    showDialog<void>(
+      context: dialogCtx,
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          icon: const Icon(Icons.lock_person_rounded),
+          title: const Text('YouTube Verification Required'),
+          content: const Text(
+            'YouTube asked to confirm you\'re not a bot on this network. '
+            'Sign in once to continue playback.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Later'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                final connected = await YouTubeSignInScreen.ensureConnected(
+                  dialogCtx,
+                  emailHint: GoogleAuthService.instance.currentUser?.email,
+                );
+                if (connected) {
+                  await ctrl.retryCurrentSongAfterYouTubeSignIn();
+                }
+              },
+              child: const Text('Sign In'),
+            ),
+          ],
+        );
+      },
+    ).whenComplete(() {
+      _ytPromptOpen = false;
+    });
   }
 
   @override
   void dispose() {
+    _playerController?.removeListener(_handlePlayerStateForYouTubePrompt);
     _homeScrollController.dispose();
     super.dispose();
   }

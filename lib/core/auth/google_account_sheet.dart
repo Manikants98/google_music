@@ -4,7 +4,6 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../features/settings/presentation/youtube_signin_screen.dart';
 import '../../main.dart';
 import '../audio/music_player_controller.dart';
 import '../offline/download_notification_service.dart';
@@ -205,12 +204,6 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                     mergeGuestData: user == null,
                   );
                   await CloudSyncService.instance.syncNow(controller);
-                  if (mounted) {
-                    await YouTubeSignInScreen.ensureConnected(
-                      this.context,
-                      emailHint: auth.currentUser?.email,
-                    );
-                  }
                   if (mounted) {
                     _resetAppToRoot(auth.currentUser?.id ?? 'signed_in');
                   }
@@ -440,12 +433,6 @@ class _GoogleAccountDialogState extends State<GoogleAccountDialog> {
                                     await CloudSyncService.instance.syncNow(
                                       controller,
                                     );
-                                    if (mounted) {
-                                      await YouTubeSignInScreen.ensureConnected(
-                                        this.context,
-                                        emailHint: auth.currentUser?.email,
-                                      );
-                                    }
                                     if (mounted) {
                                       _resetAppToRoot(
                                         auth.currentUser?.id ?? 'signed_in',

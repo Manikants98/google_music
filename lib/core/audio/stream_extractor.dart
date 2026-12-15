@@ -232,7 +232,7 @@ class AudioStreamExtractor {
     if (cached != null && cached.isValid) return;
     if (_inFlight.containsKey(videoId)) return;
     try {
-      await getCandidateStreamUrls(videoId);
+      await getCandidateStreamUrls(videoId, allowWebView: false);
     } catch (_) {}
   }
 
@@ -241,6 +241,7 @@ class AudioStreamExtractor {
     String videoId, {
     bool forceRefresh = false,
     bool preferWebView = false,
+    bool allowWebView = true,
   }) async {
     if (videoId.isEmpty) return <String>[];
 
@@ -263,6 +264,7 @@ class AudioStreamExtractor {
     final task = _extractCandidatesInternal(
       videoId,
       preferWebView: preferWebView,
+      allowWebView: allowWebView,
     );
     _inFlight[videoId] = task;
     try {
@@ -306,6 +308,7 @@ class AudioStreamExtractor {
   Future<List<String>> _extractCandidatesInternal(
     String videoId, {
     bool preferWebView = false,
+    bool allowWebView = true,
   }) async {
     await _refreshNetworkCondition();
     final sw = Stopwatch()..start();
@@ -313,11 +316,12 @@ class AudioStreamExtractor {
     _sawAuthOrBotError = false;
 
     final bool useWebViewFirst =
-        preferWebView ||
-        (_preferWebViewForSession &&
-            !kIsWeb &&
-            Platform.isAndroid &&
-            YouTubeCookieService.instance.hasSession);
+        allowWebView &&
+        (preferWebView ||
+            (_preferWebViewForSession &&
+                !kIsWeb &&
+                Platform.isAndroid &&
+                YouTubeCookieService.instance.hasSession));
 
     if (useWebViewFirst && !kIsWeb && Platform.isAndroid) {
       debugPrint(
