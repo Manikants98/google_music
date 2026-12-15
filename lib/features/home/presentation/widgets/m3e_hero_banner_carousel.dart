@@ -44,7 +44,7 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
 
   Timer? _autoPlayTimer;
   bool _isUserInteracting = false;
-  int _currentStep = 0;
+  bool _isStepping = false;
   double _dragDelta = 0.0;
 
   @override
@@ -58,37 +58,26 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     _autoPlayTimer?.cancel();
     _autoPlayTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted || _isUserInteracting || widget.songs.isEmpty) return;
-      final int songCount = widget.songs.take(15).length;
-      if (songCount > 0) {
-        _stepBy(1, songCount);
-      }
+      _step(forward: true);
     });
   }
 
-  /// Advances the carousel by exactly [delta] cards with exact slot alignment.
-  void _stepBy(int delta, int songCount, {bool withHaptic = false}) {
-    if (!_controller.hasClients || !_controller.position.hasViewportDimension) {
-      return;
-    }
-    final double stepPixels = _controller.position.viewportDimension / 16.0;
-    if (delta < 0 && _currentStep <= 0) {
-      _currentStep = songCount;
-      _controller.jumpTo(_currentStep * stepPixels);
-    }
-    _currentStep += delta;
-    if (_currentStep >= songCount * 100) {
-      _currentStep = _currentStep % songCount;
-      _controller.jumpTo(_currentStep * stepPixels);
-      return;
-    }
+  /// Advances the carousel by exactly one card using the controller's native step.
+  Future<void> _step({required bool forward, bool withHaptic = false}) async {
+    if (_isStepping || !_controller.hasClients) return;
+    _isStepping = true;
     if (withHaptic) {
       M3EHaptics.trigger(M3EHapticFeedback.light);
     }
-    _controller.animateTo(
-      _currentStep * stepPixels,
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeOutCubic,
-    );
+    try {
+      if (forward) {
+        await _controller.next();
+      } else {
+        await _controller.previous();
+      }
+    } finally {
+      _isStepping = false;
+    }
   }
 
   /// Pauses auto-play while the user is actively touching or dragging.
@@ -157,9 +146,9 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
           onHorizontalDragEnd: (DragEndDetails details) {
             final double velocity = details.primaryVelocity ?? 0.0;
             if (velocity < -180 || _dragDelta < -45) {
-              _stepBy(1, displaySongs.length, withHaptic: true);
+              _step(forward: true, withHaptic: true);
             } else if (velocity > 180 || _dragDelta > 45) {
-              _stepBy(-1, displaySongs.length, withHaptic: true);
+              _step(forward: false, withHaptic: true);
             }
             _dragDelta = 0.0;
             _resumeAutoPlay();
