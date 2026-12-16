@@ -622,7 +622,25 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final controller = context.watch<MusicPlayerController>();
+    final controller = context.read<MusicPlayerController>();
+    context.select<
+      MusicPlayerController,
+      ({
+        String? songId,
+        bool playing,
+        int historyLen,
+        int likedLen,
+        Color accent,
+      })
+    >(
+      (c) => (
+        songId: c.currentSong?.id,
+        playing: c.isPlaying,
+        historyLen: c.history.length,
+        likedLen: c.likedSongs.length,
+        accent: c.dynamicAccentColor,
+      ),
+    );
     final isDesktop = MediaQuery.sizeOf(context).width > 850;
     final speedDialTracks = controller.getSpeedDialSongs(
       limit: 5,

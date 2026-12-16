@@ -36,7 +36,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final controller = context.watch<MusicPlayerController>();
+    final controller = context.read<MusicPlayerController>();
+    context.select<
+      MusicPlayerController,
+      ({
+        String? songId,
+        bool playing,
+        int likedLen,
+        int historyLen,
+        int downloadedLen,
+        int playlistLen,
+        Color accent,
+      })
+    >(
+      (c) => (
+        songId: c.currentSong?.id,
+        playing: c.isPlaying,
+        likedLen: c.likedSongs.length,
+        historyLen: c.history.length,
+        downloadedLen: c.downloadedSongs.length,
+        playlistLen: c.playlists.length,
+        accent: c.dynamicAccentColor,
+      ),
+    );
 
     final liked = controller.likedSongs;
     final history = controller.history;

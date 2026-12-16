@@ -86,36 +86,45 @@ Future<void> main() async {
     ),
   );
 
-  final audioHandler = await AudioService.init(
-    builder: () => GoogleMusicAudioHandler(),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.mkx.google_music.playback',
-      androidNotificationChannelName: 'Google Music Playback',
-      androidNotificationOngoing: false,
-      androidStopForegroundOnPause: false,
-      androidNotificationClickStartsActivity: true,
-      androidResumeOnClick: true,
-      androidNotificationIcon: 'mipmap/ic_launcher',
-      notificationColor: Color(0xFFFF4E4E),
-    ),
-  );
+  final offlineService = OfflineDownloadService();
+  final playlistService = PlaylistService();
 
-  try {
-    await Firebase.initializeApp();
-    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-    unawaited(FcmUpdateService.initialize(rootNavigatorKey));
-  } catch (e) {
-    debugPrint('[main] Firebase initialization error: $e');
-  }
-  await GoogleAuthService.instance.init();
-  await YouTubeCookieService.instance.init();
-  final bool onboardingDone = await OnboardingPrefs.isCompleted();
+  late final GoogleMusicAudioHandler audioHandler;
+  late final bool onboardingDone;
+
+  await Future.wait<void>(<Future<void>>[
+    AudioService.init(
+      builder: () => GoogleMusicAudioHandler(),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.mkx.google_music.playback',
+        androidNotificationChannelName: 'Google Music Playback',
+        androidNotificationOngoing: false,
+        androidStopForegroundOnPause: false,
+        androidNotificationClickStartsActivity: true,
+        androidResumeOnClick: true,
+        androidNotificationIcon: 'mipmap/ic_launcher',
+        notificationColor: Color(0xFFFF4E4E),
+      ),
+    ).then((GoogleMusicAudioHandler handler) => audioHandler = handler),
+    () async {
+      try {
+        await Firebase.initializeApp();
+        FirebaseMessaging.onBackgroundMessage(
+          firebaseMessagingBackgroundHandler,
+        );
+        unawaited(FcmUpdateService.initialize(rootNavigatorKey));
+      } catch (e) {
+        debugPrint('[main] Firebase initialization error: $e');
+      }
+      await GoogleAuthService.instance.init();
+    }(),
+    YouTubeCookieService.instance.init(),
+    OnboardingPrefs.isCompleted().then((bool done) => onboardingDone = done),
+    offlineService.initialize(),
+  ]);
+
   ErrorReportingService.instance.installGlobalHandlers();
 
-  final offlineService = OfflineDownloadService();
-  await offlineService.initialize();
-
-  final playlistService = PlaylistService();
   await playlistService.initialize(
     accountKey: GoogleAuthService.instance.activeStorageKey,
   );

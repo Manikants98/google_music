@@ -127,8 +127,9 @@ class _M3EHeroBannerCarouselState extends State<M3EHeroBannerCarousel> {
     final colorScheme = theme.colorScheme;
     final isDesktop = MediaQuery.sizeOf(context).width > 850;
 
-    final musicController = Provider.of<MusicPlayerController>(context);
-    final rawAccent = musicController.dynamicAccentColor;
+    final rawAccent = context.select<MusicPlayerController, Color>(
+      (MusicPlayerController c) => c.dynamicAccentColor,
+    );
     final hsl = HSLColor.fromColor(rawAccent);
     final accent = hsl.lightness < 0.48
         ? hsl

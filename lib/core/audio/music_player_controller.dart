@@ -276,7 +276,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// Extra loudness boost in decibels (0.0 = Off, up to 10.0 dB).
   double _loudnessBoostDb = 0.0;
 
-  /// Crossfade duration in seconds (0 = Off, up to 12s).
+  /// User-facing crossfade duration in seconds (0 = Off in UI, up to 12s).
   int _crossfadeSeconds = 0;
 
   /// Next song currently preloaded on the standby player for crossfade.
@@ -767,17 +767,18 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Configured crossfade duration in seconds (0 = Off, 1..12).
+  /// Configured user-facing crossfade duration in seconds (0 = Off in UI, 1..12).
   int get crossfadeSeconds => _crossfadeSeconds;
+
+  /// Effective backend crossfade duration in seconds (never 0; defaults to 1s).
+  int get _effectiveCrossfadeSeconds =>
+      _crossfadeSeconds <= 0 ? 1 : _crossfadeSeconds;
 
   /// Sets crossfade duration in seconds (clamped 0..12) and persists choice.
   void setCrossfadeSeconds(int seconds) {
     final clamped = seconds.clamp(0, 12);
     if (_crossfadeSeconds != clamped) {
       _crossfadeSeconds = clamped;
-      if (clamped == 0) {
-        unawaited(_cancelCrossfade(stopFadingOut: true));
-      }
       unawaited(_persistSettings());
       notifyListeners();
     }
@@ -1514,19 +1515,19 @@ class MusicPlayerController extends ChangeNotifier {
     final remainingMs = (total - pos).inMilliseconds;
     if (remainingMs <= 0) return;
 
-    final preloadThresholdMs = (_crossfadeSeconds + 15) * 1000;
+    final int effectiveSeconds = _effectiveCrossfadeSeconds;
+    final preloadThresholdMs = (effectiveSeconds + 15) * 1000;
     if (remainingMs <= preloadThresholdMs &&
         !_isPreloadingNext &&
         _preloadedNextSong == null) {
       unawaited(_preloadNextOnStandby());
     }
 
-    if (_crossfadeSeconds <= 0 ||
-        total <= Duration(seconds: _crossfadeSeconds + 4)) {
+    if (total <= Duration(seconds: effectiveSeconds + 4)) {
       return;
     }
 
-    final triggerThresholdMs = _crossfadeSeconds * 1000;
+    final triggerThresholdMs = effectiveSeconds * 1000;
     if (remainingMs <= triggerThresholdMs &&
         pos > const Duration(seconds: 2) &&
         _preloadedNextSong != null) {
@@ -1666,7 +1667,7 @@ class MusicPlayerController extends ChangeNotifier {
     unawaited(incomingPlayer.play());
 
     const int tickMs = 50;
-    final int totalSteps = (_crossfadeSeconds * 1000) ~/ tickMs;
+    final int totalSteps = (_effectiveCrossfadeSeconds * 1000) ~/ tickMs;
     int step = 0;
 
     _crossfadeTimer?.cancel();
