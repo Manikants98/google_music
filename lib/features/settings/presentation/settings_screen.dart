@@ -510,18 +510,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             theme: theme,
             items: <_SettingsItem>[
               _SettingsItem(
-                icon: Icons.music_note_rounded,
-                title: 'Google Music',
-                subtitle: 'Designed & Crafted by Mani Kant Sharma',
-                onTap: () => AboutScreen.show(context),
-              ),
-              _SettingsItem(
                 icon: Icons.system_update_rounded,
                 title: 'Updates',
                 subtitle: controller.isBetaChannelEnabled
                     ? 'Current: v${AppUpdateService.currentAppVersion} • Beta Channel'
                     : 'Current version: v${AppUpdateService.currentAppVersion}',
                 onTap: () => AppUpdateScreen.show(context),
+              ),
+              _SettingsItem(
+                icon: Icons.music_note_rounded,
+                title: 'Google Music',
+                subtitle: 'Designed & Crafted by Mani Kant Sharma',
+                onTap: () => AboutScreen.show(context),
               ),
             ],
           ),

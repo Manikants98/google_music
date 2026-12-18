@@ -355,9 +355,6 @@ class AudioStreamExtractor {
         }
         debugPrint('[StreamExtractor] $videoId webview_auth failed: $wvErr');
       }
-      if (preferWebView) {
-        return <String>[];
-      }
     }
 
     final bool isApple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);

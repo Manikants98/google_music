@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart' as ja;
 import 'package:palette_generator/palette_generator.dart';
@@ -35,27 +36,47 @@ class MusicPlayerController extends ChangeNotifier {
   static const String _playerUserAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 
-  final ja.AndroidEqualizer _equalizerA = ja.AndroidEqualizer();
-  final ja.AndroidLoudnessEnhancer _loudnessA = ja.AndroidLoudnessEnhancer();
-  final ja.AndroidEqualizer _equalizerB = ja.AndroidEqualizer();
-  final ja.AndroidLoudnessEnhancer _loudnessB = ja.AndroidLoudnessEnhancer();
+  static final bool _isAndroidPlatform = !kIsWeb && Platform.isAndroid;
+
+  final ja.AndroidEqualizer? _equalizerA = _isAndroidPlatform
+      ? ja.AndroidEqualizer()
+      : null;
+  final ja.AndroidLoudnessEnhancer? _loudnessA = _isAndroidPlatform
+      ? ja.AndroidLoudnessEnhancer()
+      : null;
+  final ja.AndroidEqualizer? _equalizerB = _isAndroidPlatform
+      ? ja.AndroidEqualizer()
+      : null;
+  final ja.AndroidLoudnessEnhancer? _loudnessB = _isAndroidPlatform
+      ? ja.AndroidLoudnessEnhancer()
+      : null;
 
   /// Primary audio streaming engine A.
   late final ja.AudioPlayer _playerA = ja.AudioPlayer(
     userAgent: _playerUserAgent,
     useProxyForRequestHeaders: false,
-    audioPipeline: ja.AudioPipeline(
-      androidAudioEffects: <ja.AndroidAudioEffect>[_loudnessA, _equalizerA],
-    ),
+    audioPipeline: _isAndroidPlatform
+        ? ja.AudioPipeline(
+            androidAudioEffects: <ja.AndroidAudioEffect>[
+              _loudnessA!,
+              _equalizerA!,
+            ],
+          )
+        : null,
   );
 
   /// Secondary audio streaming engine B used for seamless equal-power crossfades.
   late final ja.AudioPlayer _playerB = ja.AudioPlayer(
     userAgent: _playerUserAgent,
     useProxyForRequestHeaders: false,
-    audioPipeline: ja.AudioPipeline(
-      androidAudioEffects: <ja.AndroidAudioEffect>[_loudnessB, _equalizerB],
-    ),
+    audioPipeline: _isAndroidPlatform
+        ? ja.AudioPipeline(
+            androidAudioEffects: <ja.AndroidAudioEffect>[
+              _loudnessB!,
+              _equalizerB!,
+            ],
+          )
+        : null,
   );
 
   /// Currently foregrounded audio player.
@@ -259,13 +280,7 @@ class MusicPlayerController extends ChangeNotifier {
   List<double> _eqBandGains = List<double>.filled(5, 0.0);
 
   /// Center frequencies in Hz for each equalizer band.
-  List<double> _eqBandFrequenciesHz = const <double>[
-    60,
-    230,
-    910,
-    3600,
-    14000,
-  ];
+  List<double> _eqBandFrequenciesHz = const <double>[60, 230, 910, 3600, 14000];
 
   /// Minimum supported EQ band gain in decibels.
   double _eqMinDb = -15.0;
@@ -703,9 +718,12 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Reads device equalizer band bounds/frequencies once Android pipelines activate.
   Future<void> _initEqualizerParameters() async {
-    if (!Platform.isAndroid) return;
+    if (!_isAndroidPlatform) return;
     await _syncEqualizerEffects();
-    for (final eq in <ja.AndroidEqualizer>[_equalizerA, _equalizerB]) {
+    for (final eq in <ja.AndroidEqualizer?>[
+      _equalizerA,
+      _equalizerB,
+    ].whereType<ja.AndroidEqualizer>()) {
       unawaited(
         eq.parameters
             .then((params) {
@@ -732,8 +750,11 @@ class MusicPlayerController extends ChangeNotifier {
 
   /// Applies active gains, enabled flags, and loudness boost to both players.
   Future<void> _syncEqualizerEffects() async {
-    if (!Platform.isAndroid) return;
-    for (final eq in <ja.AndroidEqualizer>[_equalizerA, _equalizerB]) {
+    if (!_isAndroidPlatform) return;
+    for (final eq in <ja.AndroidEqualizer?>[
+      _equalizerA,
+      _equalizerB,
+    ].whereType<ja.AndroidEqualizer>()) {
       try {
         await eq.setEnabled(_isEqualizerEnabled);
         final params = await eq.parameters.timeout(
@@ -742,14 +763,16 @@ class MusicPlayerController extends ChangeNotifier {
         await _applyGainsToEqualizer(eq, params);
       } catch (_) {}
     }
-    for (final loudness in <ja.AndroidLoudnessEnhancer>[
+    for (final loudness in <ja.AndroidLoudnessEnhancer?>[
       _loudnessA,
       _loudnessB,
-    ]) {
+    ].whereType<ja.AndroidLoudnessEnhancer>()) {
       try {
         final active = _isEqualizerEnabled && _loudnessBoostDb > 0.05;
         await loudness.setEnabled(active);
-        await loudness.setTargetGain(_isEqualizerEnabled ? _loudnessBoostDb : 0);
+        await loudness.setTargetGain(
+          _isEqualizerEnabled ? _loudnessBoostDb : 0,
+        );
       } catch (_) {}
     }
   }
@@ -926,7 +949,9 @@ class MusicPlayerController extends ChangeNotifier {
 
         if (_status == PlayerStatus.loading) {
           if (state.processingState == ja.ProcessingState.ready) {
-            _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
+            _status = state.playing
+                ? PlayerStatus.playing
+                : PlayerStatus.paused;
             _syncAudioNotification();
             notifyListeners();
           } else if (state.processingState == ja.ProcessingState.idle &&
@@ -957,6 +982,13 @@ class MusicPlayerController extends ChangeNotifier {
               if (stalledSession != _sessionToken) return;
               if (_status != PlayerStatus.loading) return;
               _player.stop().ignore();
+              if (stalledSong != null && _retriedSongId != stalledSong.id) {
+                _retriedSongId = stalledSong.id;
+                _extractor.invalidate(stalledSong.id);
+                stalledSong.audioStreamUrl = null;
+                unawaited(playSong(stalledSong, initialPosition: _position));
+                return;
+              }
               _needsYouTubeSignIn = !YouTubeCookieService.instance.hasSession;
               _status = PlayerStatus.error;
               _errorMessage = 'Playback stalled while buffering.';
@@ -975,7 +1007,9 @@ class MusicPlayerController extends ChangeNotifier {
             break;
           case ja.ProcessingState.ready:
             _bufferingWatchdog?.cancel();
-            _status = state.playing ? PlayerStatus.playing : PlayerStatus.paused;
+            _status = state.playing
+                ? PlayerStatus.playing
+                : PlayerStatus.paused;
             break;
           case ja.ProcessingState.completed:
             _bufferingWatchdog?.cancel();
@@ -992,7 +1026,8 @@ class MusicPlayerController extends ChangeNotifier {
         if (!identical(player, _activePlayer)) return;
         _position = pos;
         positionNotifier.value = pos;
-        if (_duration == Duration.zero && _currentSong?.parsedDuration != null) {
+        if (_duration == Duration.zero &&
+            _currentSong?.parsedDuration != null) {
           _duration = _currentSong!.parsedDuration!;
         }
         if (_currentSong != null) {
@@ -1355,8 +1390,7 @@ class MusicPlayerController extends ChangeNotifier {
     }
     if (client == 'IOS') {
       return const <String, String>{
-        'User-Agent':
-            'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)',
+        'User-Agent': 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)',
       };
     }
     if (client == 'MWEB') {
@@ -1407,8 +1441,8 @@ class MusicPlayerController extends ChangeNotifier {
         (song.audioStreamUrl != null && song.audioStreamUrl!.isNotEmpty) ||
         _extractor.getCachedCandidateUrls(song.id) != null;
 
-    List<String> candidates = (song.audioStreamUrl != null &&
-            song.audioStreamUrl!.isNotEmpty)
+    List<String> candidates =
+        (song.audioStreamUrl != null && song.audioStreamUrl!.isNotEmpty)
         ? <String>[song.audioStreamUrl!]
         : await _extractor.getCandidateStreamUrls(song.id);
 
@@ -1436,7 +1470,7 @@ class MusicPlayerController extends ChangeNotifier {
           '[MusicPlayer] Candidate stream $candidateUrl failed: $candidateErr. Trying fallback...',
         );
         final errStr = candidateErr.toString();
-        if (errStr.contains('403') || errStr.contains('Source error')) {
+        if (errStr.contains('403')) {
           break;
         }
       }
@@ -1671,41 +1705,40 @@ class MusicPlayerController extends ChangeNotifier {
     int step = 0;
 
     _crossfadeTimer?.cancel();
-    _crossfadeTimer = Timer.periodic(
-      const Duration(milliseconds: tickMs),
-      (Timer timer) async {
-        if (!_isCrossfading || !identical(_activePlayer, incomingPlayer)) {
-          timer.cancel();
-          return;
-        }
+    _crossfadeTimer = Timer.periodic(const Duration(milliseconds: tickMs), (
+      Timer timer,
+    ) async {
+      if (!_isCrossfading || !identical(_activePlayer, incomingPlayer)) {
+        timer.cancel();
+        return;
+      }
 
-        if (_status == PlayerStatus.paused && !incomingPlayer.playing) {
-          return;
-        }
+      if (_status == PlayerStatus.paused && !incomingPlayer.playing) {
+        return;
+      }
 
-        step++;
-        final double t = (step / totalSteps).clamp(0.0, 1.0);
+      step++;
+      final double t = (step / totalSteps).clamp(0.0, 1.0);
 
-        /// Equal-power cosine/sine curve prevents midpoint loudness dip.
-        final double outVol = cos(t * pi / 2);
-        final double inVol = sin(t * pi / 2);
+      /// Equal-power cosine/sine curve prevents midpoint loudness dip.
+      final double outVol = cos(t * pi / 2);
+      final double inVol = sin(t * pi / 2);
 
-        unawaited(outgoingPlayer.setVolume(outVol));
-        unawaited(incomingPlayer.setVolume(inVol));
+      unawaited(outgoingPlayer.setVolume(outVol));
+      unawaited(incomingPlayer.setVolume(inVol));
 
-        if (t >= 1.0) {
-          timer.cancel();
-          _isCrossfading = false;
-          _fadingOutPlayer = null;
-          await incomingPlayer.setVolume(1.0);
-          await outgoingPlayer.stop();
-          await outgoingPlayer.setVolume(1.0);
-          unawaited(ensureAutoplayQueue());
-          _prefetchUpcomingStreams();
-          unawaited(_preloadNextOnStandby());
-        }
-      },
-    );
+      if (t >= 1.0) {
+        timer.cancel();
+        _isCrossfading = false;
+        _fadingOutPlayer = null;
+        await incomingPlayer.setVolume(1.0);
+        await outgoingPlayer.stop();
+        await outgoingPlayer.setVolume(1.0);
+        unawaited(ensureAutoplayQueue());
+        _prefetchUpcomingStreams();
+        unawaited(_preloadNextOnStandby());
+      }
+    });
   }
 
   /// Cancels any pending preload or active crossfade transition cleanly.
@@ -2192,7 +2225,9 @@ class MusicPlayerController extends ChangeNotifier {
       final paletteList = <Color>[];
       void addValidColor(Color? c) {
         if (c != null &&
-            !paletteList.any((existing) => existing.toARGB32() == c.toARGB32())) {
+            !paletteList.any(
+              (existing) => existing.toARGB32() == c.toARGB32(),
+            )) {
           paletteList.add(c);
         }
       }
@@ -2456,10 +2491,10 @@ class MusicPlayerController extends ChangeNotifier {
           if (item is Map<String, dynamic>) {
             final song = SongModel.fromMap(item);
             _pausedByInterruption = false;
-    if (_retriedSongId != song.id) {
-      _retriedSongId = null;
-    }
-    song.isLiked = isSongLiked(song.id);
+            if (_retriedSongId != song.id) {
+              _retriedSongId = null;
+            }
+            song.isLiked = isSongLiked(song.id);
             _history.add(song);
           }
         }
@@ -2493,10 +2528,10 @@ class MusicPlayerController extends ChangeNotifier {
           if (item is Map<String, dynamic>) {
             final song = SongModel.fromMap(item);
             _pausedByInterruption = false;
-    if (_retriedSongId != song.id) {
-      _retriedSongId = null;
-    }
-    song.isLiked = isSongLiked(song.id);
+            if (_retriedSongId != song.id) {
+              _retriedSongId = null;
+            }
+            song.isLiked = isSongLiked(song.id);
             _recentSearches.add(song);
           }
         }
@@ -2510,8 +2545,10 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> _persistRecentSearches() async {
     final file = _recentSearchesFile;
     if (file == null) return;
-    final list =
-        _recentSearches.take(30).map((SongModel s) => s.toMap()).toList();
+    final list = _recentSearches
+        .take(30)
+        .map((SongModel s) => s.toMap())
+        .toList();
     await _writeJsonAtomically(file, list);
   }
 
@@ -2752,9 +2789,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// Merges [cloudSongs] into the local listening history without duplicating
   /// existing entries by [SongModel.id], capped at 150 items.
   Future<bool> mergeCloudHistory(List<SongModel> cloudSongs) async {
-    final Set<String> existingIds = _history
-        .map((SongModel s) => s.id)
-        .toSet();
+    final Set<String> existingIds = _history.map((SongModel s) => s.id).toSet();
     final List<SongModel> missing = cloudSongs
         .where((SongModel s) => !existingIds.contains(s.id))
         .toList();

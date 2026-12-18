@@ -47,8 +47,8 @@ class WebViewStreamResolver extends ChangeNotifier {
     );
   }
 
-  void _ensureController() {
-    if (_controller != null) return;
+  bool _ensureController() {
+    if (_controller != null) return false;
     final ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(_mobileUserAgent)
@@ -78,6 +78,7 @@ class WebViewStreamResolver extends ChangeNotifier {
       );
     _controller = ctrl;
     notifyListeners();
+    return true;
   }
 
   Future<void> _injectResolverScript() async {
@@ -114,7 +115,29 @@ class WebViewStreamResolver extends ChangeNotifier {
               StreamResolver.postMessage('URL:' + url);
               return;
             }
-            if (tries === 4 || tries === 12) {
+            try {
+              var pr = window.ytInitialPlayerResponse;
+              if (pr && pr.streamingData) {
+                var fmts = (pr.streamingData.adaptiveFormats || []).concat(pr.streamingData.formats || []);
+                for (var i = 0; i < fmts.length; i++) {
+                  var f = fmts[i];
+                  if (f && f.url && f.mimeType && f.mimeType.indexOf('audio/') === 0 && f.url.indexOf('googlevideo.com/videoplayback') !== -1) {
+                    clearInterval(iv);
+                    StreamResolver.postMessage('URL:' + f.url);
+                    return;
+                  }
+                }
+                for (var j = 0; j < fmts.length; j++) {
+                  var mf = fmts[j];
+                  if (mf && mf.url && mf.url.indexOf('googlevideo.com/videoplayback') !== -1) {
+                    clearInterval(iv);
+                    StreamResolver.postMessage('URL:' + mf.url);
+                    return;
+                  }
+                }
+              }
+            } catch (e) {}
+            if (tries === 4 || tries === 12 || tries === 24) {
               try {
                 if (v && v.paused) {
                   v.muted = true;
@@ -130,7 +153,7 @@ class WebViewStreamResolver extends ChangeNotifier {
               StreamResolver.postMessage('ERR:LOGIN_REQUIRED');
               return;
             }
-            if (tries > 60) {
+            if (tries > 75) {
               clearInterval(iv);
               StreamResolver.postMessage('ERR:TIMEOUT');
             }
@@ -149,7 +172,10 @@ class WebViewStreamResolver extends ChangeNotifier {
       _pendingCompleter!.complete(null);
     }
 
-    _ensureController();
+    final bool created = _ensureController();
+    if (created) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
     final int myRequestId = ++_activeRequestId;
     final completer = Completer<String?>();
     _pendingCompleter = completer;
@@ -159,7 +185,7 @@ class WebViewStreamResolver extends ChangeNotifier {
         Uri.parse('https://m.youtube.com/watch?v=$videoId'),
       );
       return await completer.future.timeout(
-        const Duration(seconds: 15),
+        const Duration(seconds: 20),
         onTimeout: () {
           _lastError = 'WebView stream resolution timed out';
           return null;
